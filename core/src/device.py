@@ -1,11 +1,15 @@
-"""Camada USB — único módulo do projeto que importa ``usb`` (pyusb).
+"""USB layer — the only module in the project that imports ``usb`` (pyusb).
 
-Isolar o pyusb aqui facilita escrever testes com mock: o resto do cliente
-fala apenas com a interface :class:`Device` definida aqui.
+Isolating pyusb here makes it easy to write tests with mocks: the rest of
+the client only speaks to the :class:`Device` interface defined here.
 
-Referências:
-* ISO/IEEE 11073-20601 — camada de transporte PHDC.
-* ``emogenet/accuchek`` — mesmo fluxo, com libusb-1.0 direto.
+Supported devices (all use the same ISO/IEEE 11073-20601 PHDC protocol):
+* Accu-Chek Active  — VID 0x173A, PID 0x21CC
+* Accu-Chek Instant — VID 0x173A, PID 0x21D7
+
+References:
+* ISO/IEEE 11073-20601 — PHDC transport layer.
+* ``emogenet/accuchek`` — same flow, using libusb-1.0 directly.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ from __future__ import annotations
 import errno
 import logging
 from dataclasses import dataclass
+from enum import Enum
 from types import TracebackType
 from typing import Final, Self
 
@@ -23,48 +28,81 @@ from .logging_utils import log_hex
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_VID: Final = 0x173A
-"""Roche."""
+VID_ROCHE: Final = 0x173A
+"""Roche USB vendor ID."""
 
-DEFAULT_PID: Final = 0x21CC
-"""Accu-Chek Active."""
+
+class DeviceModel(Enum):
+    """Known Accu-Chek glucometer models and their USB product IDs."""
+
+    ACTIVE = 0x21CC
+    """Accu-Chek Active."""
+
+    INSTANT = 0x21D7
+    """Accu-Chek Instant."""
+
+    @property
+    def pid(self) -> int:
+        """USB product ID for this model."""
+        return self.value
+
+    @property
+    def display_name(self) -> str:
+        """Human-readable model name."""
+        return {
+            DeviceModel.ACTIVE: "Accu-Chek Active",
+            DeviceModel.INSTANT: "Accu-Chek Instant",
+        }[self]
+
+    @classmethod
+    def from_pid(cls, pid: int) -> DeviceModel | None:
+        """Return the model for a given PID, or None if unknown."""
+        for member in cls:
+            if member.pid == pid:
+                return member
+        return None
+
+
+# Keep these aliases for backwards compatibility with existing callers.
+DEFAULT_VID: Final = VID_ROCHE
+DEFAULT_PID: Final = DeviceModel.ACTIVE.pid
 
 DEFAULT_TIMEOUT_MS: Final = 5000
-"""Timeout generoso: o handshake do aparelho é lento."""
+"""Generous timeout: the device handshake is slow."""
 
 DEFAULT_INTERFACE: Final = 0
-"""Interface 0 — a única, classe PHDC (15)."""
+"""Interface 0 — the only one, PHDC class (15)."""
 
 MAX_BULK_PACKET: Final = 64
-"""Tamanho máximo de pacote bulk do aparelho."""
+"""Maximum bulk packet size for the device."""
 
 MAX_EMPTY_READS: Final = 5
-"""Leituras vazias seguidas antes de desistir de completar um APDU."""
+"""Consecutive empty reads before giving up on completing an APDU."""
 
 
 class DeviceNotFoundError(RuntimeError):
-    """Nenhum dispositivo Roche com o VID/PID esperado foi encontrado."""
+    """No Roche device with the expected VID/PID was found."""
 
 
 class DeviceOpenError(RuntimeError):
-    """O dispositivo foi encontrado, mas não pôde ser aberto/reivindicado."""
+    """The device was found but could not be opened or claimed."""
 
 
 class DeviceTimeoutError(RuntimeError):
-    """A leitura do endpoint IN expirou sem nenhum dado."""
+    """The IN endpoint read timed out with no data."""
 
 
 class DeviceIOError(RuntimeError):
-    """Falha de I/O USB (handle obsoleto, aparelho desconectado, etc.)."""
+    """USB I/O failure (stale handle, device disconnected, etc.)."""
 
 
 @dataclass(frozen=True)
 class Endpoints:
-    """Endpoints bulk usados pela interface PHDC.
+    """Bulk endpoints used by the PHDC interface.
 
-    O número dos endpoints varia entre modelos Roche (o artigo do ``emogenet``
-    registra isso explicitamente), então eles são lidos do descritor em vez de
-    fixados no código.
+    Endpoint numbers vary between Roche models (the ``emogenet`` article
+    documents this explicitly), so they are read from the descriptor rather
+    than hard-coded.
     """
 
     in_ep: int
@@ -72,9 +110,9 @@ class Endpoints:
 
 
 class Device:
-    """Um glicosímetro Roche aberto e reivindicado.
+    """An open and claimed Roche glucometer.
 
-    Use como gerenciador de contexto::
+    Use as a context managerr de contexto::
 
         with Device.open() as dev:
             dev.bulk_out(b"\\xe2\\x00")
@@ -90,34 +128,61 @@ class Device:
         self.endpoints = endpoints
         self.timeout_ms = timeout_ms
 
-    # -- construção ---------------------------------------------------------
+    # -- construction -------------------------------------------------------
 
     @classmethod
     def open(
         cls,
-        vid: int = DEFAULT_VID,
-        pid: int = DEFAULT_PID,
+        model: DeviceModel | None = None,
         interface: int = DEFAULT_INTERFACE,
         timeout_ms: int = DEFAULT_TIMEOUT_MS,
+        # Legacy keyword arguments kept for backwards compatibility.
+        vid: int = VID_ROCHE,
+        pid: int | None = None,
     ) -> Device:
-        """Encontra, abre e reivindica o dispositivo.
+        """Find, open, and claim the device.
 
-        Lança :class:`DeviceNotFoundError` se não houver aparelho conectado e
-        :class:`DeviceOpenError` se a reivindicação falhar.
+        If *model* is ``None`` (the default), every known model is tried in
+        turn and the first one found is used.  Pass an explicit
+        :class:`DeviceModel` to restrict to a single PID.
+
+        Raises :class:`DeviceNotFoundError` if no device is connected and
+        :class:`DeviceOpenError` if claiming the interface fails.
         """
+        # Resolve which PIDs to try.
+        if pid is not None:
+            # Legacy call-site: open(pid=0x21CC)
+            candidates = [pid]
+        elif model is not None:
+            candidates = [model.pid]
+        else:
+            candidates = [m.pid for m in DeviceModel]
+
         dev = None
-        try:
-            import libusb_package
-            backend = libusb_package.get_libusb1_backend()
-            dev = usb.core.find(idVendor=vid, idProduct=pid, backend=backend)
-        except Exception:
-            dev = usb.core.find(idVendor=vid, idProduct=pid)
+        for candidate_pid in candidates:
+            dev = usb.core.find(idVendor=vid, idProduct=candidate_pid)
+            if dev is not None:
+                break
 
         if dev is None:
-            raise DeviceNotFoundError(
-                f"nenhum dispositivo {vid:04x}:{pid:04x} encontrado. "
-                "O aparelho está conectado e na tela de transferência de dados?"
+            id_str = ", ".join(
+                f"{vid:04x}:{p:04x}" for p in candidates
             )
+            raise DeviceNotFoundError(
+                f"No device found ({id_str}). "
+                "Is the meter connected via USB and showing the data-transfer screen?"
+            )
+
+        # On Linux the kernel may have bound the cdc_acm or usbhid driver.
+        # Detach it before claiming the interface so bulk transfers work.
+        try:
+            if dev.is_kernel_driver_active(interface):
+                logger.info(
+                    "Detaching kernel driver from interface %d", interface
+                )
+                dev.detach_kernel_driver(interface)
+        except (NotImplementedError, usb.core.USBError):
+            pass
 
         try:
             dev.set_configuration()
@@ -127,48 +192,59 @@ class Device:
         try:
             usb.util.claim_interface(dev, interface)
         except (usb.core.USBError, NotImplementedError) as exc:
-            logger.debug("claim_interface(%s): %s", interface, exc)
-
-        try:
-            if dev.is_kernel_driver_active(interface):
-                logger.warning(
-                    "driver de kernel ativo na interface %d; soltando", interface
-                )
-                dev.detach_kernel_driver(interface)
-        except (NotImplementedError, usb.core.USBError):
-            pass
+            raise DeviceOpenError(
+                f"Could not claim interface {interface}: {exc}\n"
+                "Hint: install the udev rule or run with sudo."
+            ) from exc
 
         endpoints = _read_endpoints(dev, interface)
+        detected_model = DeviceModel.from_pid(dev.idProduct)
         logger.info(
-            "dispositivo aberto: %s, endpoints IN=0x%02x OUT=0x%02x",
+            "Device opened: %s (%s), endpoints IN=0x%02x OUT=0x%02x",
             _describe(dev),
+            detected_model.display_name if detected_model else "unknown model",
             endpoints.in_ep,
             endpoints.out_ep,
         )
         return cls(dev, endpoints, timeout_ms)
 
+    @property
+    def model(self) -> DeviceModel | None:
+        """The detected model, or None if the PID is not in :class:`DeviceModel`."""
+        return DeviceModel.from_pid(self._dev.idProduct)
+
+    @property
+    def vid(self) -> int:
+        """USB vendor ID of the open device."""
+        return int(self._dev.idVendor)
+
+    @property
+    def pid(self) -> int:
+        """USB product ID of the open device."""
+        return int(self._dev.idProduct)
+
     # -- I/O ----------------------------------------------------------------
 
     def bulk_out(self, data: bytes) -> int:
-        """Envia ``data`` pelo endpoint OUT. Devolve o nº de bytes enviados."""
-        logger.debug("-> %d byte(s) para OUT", len(data))
+        """Send *data* on the OUT endpoint. Returns the number of bytes sent."""
+        logger.debug("-> %d byte(s) to OUT", len(data))
         try:
             sent = self._dev.write(
                 self.endpoints.out_ep, data, timeout=self.timeout_ms
             )
         except usb.core.USBError as exc:
-            raise DeviceIOError(f"falha ao escrever no endpoint OUT: {exc}") from exc
+            raise DeviceIOError(f"Write to OUT endpoint failed: {exc}") from exc
         log_hex(logger, "OUT", bytes(data[:sent]))
         return int(sent)
 
     def bulk_in(self, size: int = MAX_BULK_PACKET) -> bytes:
-        """Lê do endpoint IN. Devolve os bytes recebidos.
+        """Read from the IN endpoint. Returns the bytes received.
 
-        Levanta :class:`DeviceTimeoutError` se o aparelho não mandar nada
-        dentro de ``timeout_ms``. Uma leitura que devolve **0 bytes** é um
-        ZLP (packet vazio) e significa "ainda não tem nada" — não é timeout.
+        Raises :class:`DeviceTimeoutError` if the device sends nothing within
+        ``timeout_ms``. A read returning **0 bytes** is a ZLP (zero-length
+        packet) meaning "nothing yet" — that is not a timeout.
         """
-        logger.debug("<- lendo ate %d byte(s) do IN", size)
+        logger.debug("<- reading up to %d byte(s) from IN", size)
         try:
             data = self._dev.read(self.endpoints.in_ep, size, timeout=self.timeout_ms)
         except usb.core.USBError as exc:
@@ -176,35 +252,34 @@ class Device:
                 exc.errno == errno.ETIMEDOUT
             ):
                 raise DeviceTimeoutError(
-                    f"nenhum dado no endpoint IN em {self.timeout_ms} ms"
+                    f"No data on IN endpoint within {self.timeout_ms} ms"
                 ) from exc
-            raise DeviceIOError(f"falha ao ler do endpoint IN: {exc}") from exc
+            raise DeviceIOError(f"Read from IN endpoint failed: {exc}") from exc
         data = bytes(data)
         log_hex(logger, "IN", data)
         return data
 
     def control_get_status(self) -> bytes:
-        """Faz o GET_STATUS (control transfer IN) — 1ª fase do handshake."""
-        # libusb padrão: request_type | recipient | endpoint
+        """Issue GET_STATUS (control transfer IN) — first phase of the handshake."""
         request_type = 0x80 | 0x00 | 0x80  # STANDARD | DEVICE | IN
         try:
             data = self._dev.ctrl_transfer(
                 request_type, 0x00, 0, 0, 2, timeout=self.timeout_ms
             )
         except usb.core.USBError as exc:
-            raise DeviceIOError(f"falha no GET_STATUS: {exc}") from exc
+            raise DeviceIOError(f"GET_STATUS failed: {exc}") from exc
         data = bytes(data)
         log_hex(logger, "IN", data, "GET_STATUS")
         return data
 
     def read_apdu(self) -> bytes:
-        """Lê um APDU **completo**, juntando os pacotes de 64 bytes.
+        """Read a **complete** APDU, assembling 64-byte bulk packets.
 
-        O aparelho envia APDUs grandes (o "config info" tem ~270 bytes) em
-        vários pacotes bulk de 64 bytes. Uma leitura só devolve o primeiro
-        pacote: é preciso continuar lendo até completar o comprimento
-        declarado no cabeçalho do APDU (bytes 2-3, big-endian, exclusive
-        dos 4 primeiros bytes).
+        The device sends large APDUs (the config-info is ~270 bytes) across
+        multiple 64-byte bulk packets. A single read returns only the first
+        packet; we keep reading until we have as many bytes as the APDU
+        header (bytes 2–3, big-endian, exclusive of the first 4 bytes)
+        declares.
         """
         data = self.bulk_in()
         if len(data) < 4:
@@ -218,7 +293,7 @@ class Device:
                 empty_reads += 1
                 if empty_reads >= MAX_EMPTY_READS:
                     logger.warning(
-                        "APDU incompleto: %d de %d byte(s)", len(data), total
+                        "Incomplete APDU: %d of %d byte(s)", len(data), total
                     )
                     break
                 continue
@@ -227,16 +302,14 @@ class Device:
 
         if len(data) > total:
             logger.warning(
-                "APDU maior que o declarado: %d byte(s) para %d", len(data), total
+                "APDU larger than declared: %d byte(s) for %d", len(data), total
             )
         return data
 
-    # -- ciclo de vida ------------------------------------------------------
+    # -- lifecycle ----------------------------------------------------------
 
     def close(self) -> None:
-        """Solta a interface e fecha o handle. Idempotente."""
-        # close() nunca deve levantar exceção: qualquer falha aqui é
-        # engolida e registrada em nível debug.
+        """Release the interface and close the handle. Idempotent."""
         try:
             usb.util.release_interface(self._dev, DEFAULT_INTERFACE)
         except Exception as exc:  # noqa: BLE001
@@ -262,7 +335,7 @@ class Device:
 
 
 def _read_endpoints(dev: usb.core.Device, interface: int) -> Endpoints:
-    """Descobre os endpoints bulk IN/OUT da interface ``interface``."""
+    """Discover the bulk IN/OUT endpoints on *interface*."""
     cfg = dev.get_active_configuration()
     intf = cfg[(interface, 0)]
 
@@ -275,14 +348,14 @@ def _read_endpoints(dev: usb.core.Device, interface: int) -> Endpoints:
 
     if in_ep is None or out_ep is None:
         raise DeviceOpenError(
-            f"interface {interface} sem endpoints bulk IN/OUT "
+            f"Interface {interface} has no bulk IN/OUT endpoints "
             f"(in={in_ep}, out={out_ep})"
         )
     return Endpoints(in_ep=in_ep, out_ep=out_ep)
 
 
 def _describe(dev: usb.core.Device) -> str:
-    """Descrição curta do dispositivo, para log."""
+    """Short human-readable description of the device, for logging."""
     try:
         product = usb.util.get_string(dev, dev.iProduct) or "?"
     except (usb.core.USBError, ValueError):  # pragma: no cover

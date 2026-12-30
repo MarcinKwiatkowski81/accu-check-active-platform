@@ -1,15 +1,14 @@
-"""Gráficos em SVG, gerados em Python puro.
+"""SVG charts, generated in pure Python.
 
-Sem matplotlib, sem JavaScript, sem CDN: o relatório final é **um arquivo
-HTML autocontido** que abre em qualquer navegador, offline, e pode ser
-compartilhado por e-mail sem perder nada.
+No matplotlib, no JavaScript, no CDN: the final report is a single HTML file
+that opens offline in any browser and can be shared by email.
 
-Cada função devolve uma string SVG completa (``<svg>...</svg>``). As cores
-seguem a convenção clínica usual:
+Each function returns a complete SVG string (``<svg>...</svg>``). Colours
+follow the standard clinical convention:
 
-* verde — dentro da faixa (70-180 mg/dL)
-* amarelo/laranja — acima
-* vermelho — abaixo
+* green  — in range (70-180 mg/dL)
+* yellow/orange — above range
+* red    — below range
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html import escape
 from typing import Final
 
@@ -43,7 +42,8 @@ COLOR_AXIS: Final = "#5b6b7a"
 COLOR_TEXT: Final = "#c8d3dc"
 COLOR_TEXT_DIM: Final = "#8b9aa7"
 COLOR_ACCENT: Final = "#4da3ff"
-COLOR_TREND: Final = "#f5a3c7"
+COLOR_TREND: Final = "#f5a3c7"      # rolling-mean line (pink)
+COLOR_TREND_LINE: Final = "#ffffff"  # bold linear-regression line (white)
 
 COLOR_VERY_LOW: Final = "#8b1e2d"
 COLOR_LOW: Final = "#d4544a"
@@ -67,10 +67,10 @@ BAND_LABELS: Final = {
     "very_high": "Muito alta",
 }
 
-#: Ordem canônica das faixas do TIR.
+#: Canonical TIR band order.
 BAND_ORDER: Final = ("very_low", "low", "in_range", "high", "very_high")
 
-#: Largura padrão dos gráficos.
+#: Default chart width.
 WIDTH: Final = 720
 HEIGHT: Final = 320
 
@@ -142,8 +142,34 @@ def _circle(cx: float, cy: float, r: float, fill: str, extra: str = "") -> str:
     return f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}" {extra} />'
 
 
+def _smoothed_polyline_path(points: Sequence[tuple[float, float]]) -> str:
+    """Build a cubic Bezier path through points for a softly smoothed curve."""
+    if not points:
+        return ""
+    if len(points) == 1:
+        x, y = points[0]
+        return f"M {x:.1f},{y:.1f}"
+
+    path = [f"M {points[0][0]:.1f},{points[0][1]:.1f}"]
+    for i in range(len(points) - 1):
+        x0, y0 = points[i - 1] if i > 0 else points[i]
+        x1, y1 = points[i]
+        x2, y2 = points[i + 1]
+        x3, y3 = points[i + 2] if i + 2 < len(points) else points[i + 1]
+        cp1x = x1 + (x2 - x0) / 6.0
+        cp1y = y1 + (y2 - y0) / 6.0
+        cp2x = x2 - (x3 - x1) / 6.0
+        cp2y = y2 - (y3 - y1) / 6.0
+        path.append(
+            f"C {cp1x:.1f},{cp1y:.1f} "
+            f"{cp2x:.1f},{cp2y:.1f} "
+            f"{x2:.1f},{y2:.1f}"
+        )
+    return " ".join(path)
+
+
 def _nice_ceiling(value: float, step: float = 50.0) -> float:
-    """Arredonda um teto de eixo para um múltiplo de ``step``."""
+    """Round an axis ceiling up to a multiple of ``step``."""
     if value <= 0:
         return step
     return math.ceil(value / step) * step
@@ -161,20 +187,20 @@ def _svg(body: str, width: int = WIDTH, height: int = HEIGHT) -> str:
 
 
 def _empty(width: int, height: int, message: str = "sem dados") -> str:
-    """SVG de fallback quando não há o que desenhar."""
+    """Fallback SVG when there is nothing to draw."""
     label = _text(width / 2, height / 2, message, 12, COLOR_TEXT_DIM, "middle")
     return _svg(label, width, height)
 
 
 def _format_date(when: datetime | date) -> str:
-    """Data curta para os rótulos do eixo X."""
+    """Short date label for the X axis."""
     if isinstance(when, datetime):
         return when.strftime("%d/%m/%Y")
     return when.strftime("%d/%m/%Y")
 
 
 def _anchor(index: int, total: int) -> str:
-    """Âncora de texto para um índice de série (início, meio ou fim)."""
+    """Text anchor for a series index (start, middle or end)."""
     if index == 0:
         return "start"
     if index == total - 1:
@@ -192,16 +218,32 @@ def _value_color(value: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. Série temporal
+# 1. Time series
 # ---------------------------------------------------------------------------
 
 
 def time_series_svg(
     readings: Sequence[Reading],
+    trend: Trend | None = None,
+    smooth: Sequence[tuple[datetime, float]] | None = None,
     width: int = WIDTH,
     height: int = HEIGHT,
 ) -> str:
-    """Série temporal das leituras, com as faixas-alvo coloridas ao fundo."""
+    """Longitudinal glucose timeline with time-proportional x-axis.
+
+    X-axis maps **calendar time** directly to pixels: gaps between readings
+    appear as gaps in the scatter, honestly reflecting monitoring frequency.
+
+    Optional overlays:
+
+    * **smooth** — centred rolling-mean values (one ``(timestamp, value)`` pair
+      per reading, same chronological order); drawn as a solid pink line.
+    * **trend** — :class:`~analysis.Trend` from :func:`~analysis.linear_trend`;
+      the fitted slope is projected across the full time span as a solid,
+      bold white line and annotated inline.
+
+    A small top-right legend is drawn whenever at least one overlay is active.
+    """
     if not readings:
         return _empty(width, height)
 
@@ -210,81 +252,182 @@ def time_series_svg(
     plot_w = right - left
     plot_h = bottom - top
 
-    y_max = _nice_ceiling(max(float(r.value_mgdl) for r in readings) * 1.05)
-    total = len(readings)
+    # y-axis ceiling: ignore out-of-range sentinel values (e.g. 601 mg/dL)
+    # so the chart is not squished by a single overflow reading.
+    normal = [float(r.value_mgdl) for r in readings if not r.out_of_range]
+    y_ceiling = max(normal) if normal else max(float(r.value_mgdl) for r in readings)
+    y_max = _nice_ceiling(y_ceiling * 1.08)
 
-    def sx(index: int) -> float:
-        if total == 1:
-            return (left + right) / 2
-        return left + plot_w * index / (total - 1)
+    # --- time-proportional x-axis -------------------------------------------
+    t_first = readings[0].timestamp
+    t_last = readings[-1].timestamp
+    span_secs = (t_last - t_first).total_seconds()
+
+    def tx(ts: datetime) -> float:
+        """Map a timestamp to a pixel x-coordinate."""
+        if span_secs <= 0:
+            return (left + right) / 2.0
+        return left + plot_w * (ts - t_first).total_seconds() / span_secs
 
     def sy(value: float) -> float:
-        return bottom - plot_h * value / y_max
+        """Map a glucose value to a pixel y-coordinate, clamped to the plot."""
+        clamped = max(0.0, min(float(y_max), float(value)))
+        return bottom - plot_h * clamped / y_max
 
     body: list[str] = []
 
+    # ---- background clinical bands -----------------------------------------
     bands = (
-        (0.0, 54.0, COLOR_VERY_LOW, 0.55),
-        (54.0, 70.0, COLOR_LOW, 0.35),
-        (70.0, 180.0, COLOR_IN_RANGE, 0.22),
-        (180.0, 250.0, COLOR_HIGH, 0.30),
-        (250.0, y_max, COLOR_VERY_HIGH, 0.40),
+        (0.0,   54.0,  COLOR_VERY_LOW, 0.55),
+        (54.0,  70.0,  COLOR_LOW,      0.35),
+        (70.0,  180.0, COLOR_IN_RANGE, 0.22),
+        (180.0, 250.0, COLOR_HIGH,     0.30),
+        (250.0, float(y_max), COLOR_VERY_HIGH, 0.40),
     )
-    for low, high, color, opacity in bands:
-        if high <= 0 or low >= y_max:
+    for lo, hi, color, opacity in bands:
+        if hi <= 0 or lo >= y_max:
             continue
-        y1 = sy(min(high, y_max))
-        y2 = sy(max(low, 0.0))
+        y1 = sy(min(hi, y_max))
+        y2 = sy(max(lo, 0.0))
         body.append(_rect(left, y1, plot_w, max(y2 - y1, 0), color, opacity))
 
-    value = 0.0
-    while value <= y_max:
-        y = sy(value)
+    # ---- horizontal grid + y labels ----------------------------------------
+    tick = 0.0
+    while tick <= y_max:
+        y = sy(tick)
         body.append(_line(left, y, right, y, COLOR_GRID, 1))
-        body.append(_text(left - 8, y + 4, f"{value:.0f}", 10, COLOR_TEXT_DIM, "end"))
-        value += 50.0
+        body.append(_text(left - 8, y + 4, f"{tick:.0f}", 10, COLOR_TEXT_DIM, "end"))
+        tick += 50.0
 
-    body.append(_line(left, sy(70), right, sy(70), COLOR_IN_RANGE, 1, "4 3"))
+    # ---- target-range dashed boundaries ------------------------------------
+    body.append(_line(left, sy(70),  right, sy(70),  COLOR_IN_RANGE, 1, "4 3"))
     body.append(_line(left, sy(180), right, sy(180), COLOR_IN_RANGE, 1, "4 3"))
 
-    points = " ".join(
-        f"{sx(i):.1f},{sy(r.value_mgdl):.1f}" for i, r in enumerate(readings)
-    )
-    body.append(
-        f'<polyline points="{points}" fill="none" stroke="{COLOR_ACCENT}" '
-        'stroke-width="1.4" stroke-opacity="0.65" />'
-    )
-
-    for index, reading in enumerate(readings):
+    # ---- coloured readout dots ---------------------------------------------
+    for reading in readings:
         body.append(
             _circle(
-                sx(index),
+                tx(reading.timestamp),
                 sy(reading.value_mgdl),
-                2.6,
+                2.5,
                 _value_color(float(reading.value_mgdl)),
-                f'stroke="{COLOR_BG}" stroke-width="0.6"',
+                f'fill-opacity="0.85" stroke="{COLOR_BG}" stroke-width="0.6"',
             )
         )
 
+    # ---- rolling-mean smooth line (secondary, sits behind trend line) ------
+    # Requires exactly one smoothed value per reading (same length & order).
+    has_smooth = bool(smooth and len(smooth) >= 2 and len(smooth) == len(readings))
+    if has_smooth:
+        assert smooth is not None
+        smooth_points = [(tx(ts), sy(v)) for ts, v in smooth]
+        smooth_path = _smoothed_polyline_path(smooth_points)
+        body.append(
+            f'<path d="{smooth_path}" fill="none" '
+            f'stroke="{COLOR_ACCENT}" stroke-width="2.0" stroke-opacity="0.9" '
+            'stroke-linejoin="round" stroke-linecap="round" />'
+        )
+
+    # ---- linear-regression trend line (primary direction overlay) ----------
+    # A single solid bold line across the full time span. Even a clinically
+    # small slope (< 0.1 mg/dL/day) must read as a visible direction; endpoint
+    # circles and an inline arrow label achieve this without chart distortion.
+    has_trend = (
+        trend is not None
+        and not math.isnan(trend.slope)
+        and not math.isnan(trend.intercept)
+        and span_secs > 0
+    )
+    if has_trend:
+        assert trend is not None
+        day_end = (t_last.date() - t_first.date()).days
+        y_at_start = trend.intercept
+        y_at_end   = trend.intercept + trend.slope * day_end
+
+        x0 = tx(t_first)
+        y0 = sy(y_at_start)
+        x1 = tx(t_last)
+        y1 = sy(y_at_end)
+
+        # A solid line keeps both endpoints equally visible.
+        body.append(_line(x0, y0, x1, y1, COLOR_TREND_LINE, 5.0))
+
+        # filled circles at both termini anchor the eye to start vs. end height
+        body.append(_circle(x0, y0, 4.5, COLOR_TREND_LINE))
+        body.append(_circle(x1, y1, 4.5, COLOR_TREND_LINE))
+
+        # bold inline annotation placed above the right terminus so it is
+        # always inside the chart and never obscured by the x-axis
+        if abs(trend.slope) < 0.05:
+            arrow, word = "\u2192", "steady"
+        elif trend.slope > 0:
+            arrow, word = "\u2197", "rising"
+        else:
+            arrow, word = "\u2198", "falling"
+        label = f"{arrow} {word}  {trend.slope:+.3f} mg/dL/day"
+        label_y = max(top + 14, min(y1 - 10, bottom - 10))
+        body.append(_text(x1, label_y, label, 11, COLOR_TREND_LINE, "end", "bold"))
+
+    # ---- x-axis + calendar-aware date labels --------------------------------
     body.append(_line(left, bottom, right, bottom, COLOR_AXIS, 1))
-    marks = {0, total - 1}
-    marks.update(range(0, total, max(total // 5, 1)))
-    for index in sorted(marks):
-        if not (0 <= index < total):
-            continue
+
+    span_days = max(1, (t_last.date() - t_first.date()).days)
+    if span_days > 300:
+        step_days = 60
+    elif span_days > 90:
+        step_days = 30
+    elif span_days > 30:
+        step_days = 14
+    elif span_days > 10:
+        step_days = 7
+    else:
+        step_days = max(1, span_days // 4)
+
+    cur = t_first.date()
+    prev_label_x = left - 60.0  # start far left so the first label always fits
+    while cur <= t_last.date():
+        x = tx(datetime(cur.year, cur.month, cur.day))
+        if x - prev_label_x >= 48:   # minimum pixel gap to avoid overlap
+            if x < left + 36:
+                anchor = "start"
+            elif x > right - 36:
+                anchor = "end"
+            else:
+                anchor = "middle"
+            body.append(
+                _text(x, bottom + 16, cur.strftime("%d %b"), 9, COLOR_TEXT_DIM, anchor)
+            )
+            prev_label_x = x
+        cur += timedelta(days=step_days)
+
+    # always show the last date if it doesn't collide with the previous label
+    last_x = tx(t_last)
+    if last_x - prev_label_x >= 32:
         body.append(
             _text(
-                sx(index),
-                bottom + 16,
-                _format_date(readings[index].timestamp),
-                9,
-                COLOR_TEXT_DIM,
-                _anchor(index, total),
+                last_x, bottom + 16, t_last.strftime("%d %b"), 9, COLOR_TEXT_DIM, "end"
             )
         )
 
     body.append(_text(left, bottom + 32, "mg/dL", 9, COLOR_TEXT_DIM))
-    body.append(_text(right, top + 2, f"{total} leituras", 10, COLOR_TEXT_DIM, "end"))
+
+    # ---- top-right corner: rolling-mean swatch + reading count ------------
+    # The trend direction is already annotated inline on the line itself;
+    # only the rolling-mean needs a small colour swatch here.
+    corner_y = top + 12
+    if has_smooth:
+        label_sm = "7-day mean"
+        body.append(_text(right - 2, corner_y, label_sm, 9, COLOR_TEXT_DIM, "end"))
+        sw_r = right - len(label_sm) * 5.5 - 8
+        body.append(
+            _line(sw_r - 16, corner_y - 3, sw_r - 2, corner_y - 3, COLOR_TREND, 2.0)
+        )
+        corner_y += 14
+    body.append(
+        _text(
+            right - 2, corner_y, f"{len(readings)} readings", 9, COLOR_TEXT_DIM, "end"
+        )
+    )
 
     return _svg("".join(body), width, height)
 
@@ -299,7 +442,7 @@ def histogram_svg(
     width: int = WIDTH,
     height: int = HEIGHT,
 ) -> str:
-    """Histograma da distribuição dos valores."""
+    """Histogram of the value distribution."""
     if not bins:
         return _empty(width, height)
 
@@ -448,7 +591,7 @@ def boxplot_svg(
 
 
 # ---------------------------------------------------------------------------
-# 4. Média diária + tendência
+# 4. Daily mean + trend
 # ---------------------------------------------------------------------------
 
 
@@ -458,7 +601,7 @@ def daily_trend_svg(
     width: int = WIDTH,
     height: int = HEIGHT,
 ) -> str:
-    """Média diária das leituras com a reta de tendência."""
+    """Daily mean readings with the linear trend line."""
     if not points:
         return _empty(width, height)
 
@@ -499,9 +642,9 @@ def daily_trend_svg(
         y1 = trend.intercept
         y2 = trend.intercept + trend.slope * (total - 1)
         body.append(
-            _line(sx(0), sy(y1), sx(total - 1), sy(y2), COLOR_TREND, 2.2, "6 4")
+            _line(sx(0), sy(y1), sx(total - 1), sy(y2), COLOR_TREND_LINE, 5.0)
         )
-        label = f"tendência {trend.slope:+.3f} mg/dL/dia (r²={trend.r_squared:.2f})"
+        label = f"trend {trend.slope:+.3f} mg/dL/day (r²={trend.r_squared:.2f})"
         body.append(_text(right, top + 12, label, 10, COLOR_TREND, "end"))
 
     for index, point in enumerate(points):
@@ -536,7 +679,7 @@ def tir_donut_svg(
     width: int = 340,
     height: int = 340,
 ) -> str:
-    """Rosca (donut) com a distribuição do Tempo em Faixa."""
+    """Donut chart showing the Time-in-Range distribution."""
     center_x = width / 2
     center_y = height / 2 - 12
     radius = 92.0
@@ -619,7 +762,7 @@ def heatmap_svg(
     width: int = WIDTH,
     height: int = 300,
 ) -> str:
-    """Mapa de calor: hora do dia × dia da semana, cor = média em mg/dL."""
+    """Heat map: hour of day × weekday, colour = mean mg/dL."""
     if not readings:
         return _empty(width, height)
 
@@ -682,14 +825,14 @@ def heatmap_svg(
 
     body.append(_text(left, height - 12, "hora do dia", 9, COLOR_TEXT_DIM))
     body.append(
-        _text(width - 16, height - 12, "cor = média em mg/dL", 9, COLOR_TEXT_DIM, "end")
+        _text(width - 16, height - 12, "colour = mean mg/dL", 9, COLOR_TEXT_DIM, "end")
     )
 
     return _svg("".join(body), width, height)
 
 
 def _heat_color(mean: float) -> str:
-    """Cor da célula do mapa de calor, conforme a faixa da média."""
+    """Heat-map cell colour based on the mean glucose band."""
     if mean < 54:
         return COLOR_VERY_LOW
     if mean < 70:
@@ -708,7 +851,7 @@ def _heat_color(mean: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 7. Faixa horária (strip plot)
+# 7. Reading time distribution (strip plot)
 # ---------------------------------------------------------------------------
 
 
@@ -776,13 +919,13 @@ def day_strip_svg(
 
 
 # ---------------------------------------------------------------------------
-# 8. Cartões de métricas
+# 8. Metric cards
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class StatCard:
-    """Um cartão de métrica do relatório."""
+    """A single metric card for the report."""
 
     label: str
     value: str
@@ -791,7 +934,7 @@ class StatCard:
 
 
 def stat_cards(analysis: Analysis) -> list[StatCard]:
-    """Monta os cartões de métricas principais."""
+    """Build the main metric cards."""
     descriptive = analysis.descriptive
     indicators = analysis.indicators
     tir = analysis.tir
@@ -799,10 +942,10 @@ def stat_cards(analysis: Analysis) -> list[StatCard]:
         StatCard(
             "Leituras",
             f"{descriptive.n}",
-            f"em {analysis.monitoring.days_with_data} dia(s) de medição",
+            f"across {analysis.monitoring.days_with_data} day(s) with readings",
         ),
         StatCard(
-            "Média",
+            "Mean",
             f"{descriptive.mean:.0f} mg/dL",
             f"{descriptive.mean_mmol:.1f} mmol/L · mediana {descriptive.median:.0f}",
         ),
@@ -821,7 +964,7 @@ def stat_cards(analysis: Analysis) -> list[StatCard]:
         StatCard(
             "Variabilidade (CV)",
             f"{descriptive.cv:.1f}%",
-            "abaixo de 36% = estável",
+            "below 36% = stable",
             COLOR_HIGH if descriptive.cv_high else COLOR_IN_RANGE,
         ),
         StatCard(

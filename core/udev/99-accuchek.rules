@@ -1,21 +1,27 @@
-# Regra udev — Accu-Chek Active (Roche) 173a:21cc
+# udev rules — Roche Accu-Chek glucometers (173a:21cc and 173a:21d7)
 #
-# O /dev/bus/usb/XXX/YYY é criado pelo udev com owner root:root e sem ACL de
-# escrita para o usuário comum. Sem esta regra, o cliente Python precisa de
-# sudo. Com ela, basta estar no grupo "plugdev".
+# Without this rule the /dev/bus/usb node is owned by root:root and
+# user-mode processes must run as root. With it, any user in the
+# "plugdev" group (and any logged-in session via TAG+="uaccess") can
+# open the device directly.
 #
-# Instalação (raiz):
+# Installation (as root):
 #     sudo cp udev/99-accuchek.rules /etc/udev/rules.d/
 #     sudo udevadm control --reload-rules
 #     sudo udevadm trigger --subsystem-match=usb --action=add
 #
-# Removendo:
+# To add your user to the plugdev group (log out and back in after):
+#     sudo usermod -aG plugdev $USER
+#
+# Removal:
 #     sudo rm /etc/udev/rules.d/99-accuchek.rules
 #     sudo udevadm control --reload-rules
 
-# O VID/PID do Accu-Chek Active USB. Concede leitura e escrita no device node.
+# Accu-Chek Active  (173a:21cc)
 SUBSYSTEM=="usb", ATTR{idVendor}=="173a", ATTR{idProduct}=="21cc", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 
-# Mesma coisa, casando pelo nome do produto (alguns firmwares reportam outro
-# idProduct para o mesmo aparelho — útil para depurar).
-SUBSYSTEM=="usb", ATTR{product}=="Accu-Chek Active USB", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+# Accu-Chek Instant (173a:21d7)
+SUBSYSTEM=="usb", ATTR{idVendor}=="173a", ATTR{idProduct}=="21d7", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+
+# Fallback: match by vendor alone (covers future Roche PHDC devices)
+SUBSYSTEM=="usb", ATTR{idVendor}=="173a", MODE="0660", GROUP="plugdev", TAG+="uaccess"

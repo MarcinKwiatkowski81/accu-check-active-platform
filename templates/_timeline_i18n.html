@@ -1,0 +1,53 @@
+<script>
+    const timelineTranslations = {
+        en: {
+            resolution: 'Resolution:',
+            resolution_aria: 'Timeline data resolution',
+            hourly: 'Hourly',
+            daily: '1 Day',
+            '3day': '3 Days',
+            weekly: 'Weekly',
+            monthly: 'Monthly',
+            smoothed_readouts: 'Smoothed readouts',
+            readouts: 'Blood glucose readouts',
+            trend: 'Trend'
+        },
+        pl: {
+            resolution: 'Rozdzielczość:',
+            resolution_aria: 'Rozdzielczość danych wykresu',
+            hourly: 'Godzinowa',
+            daily: '1 dzień',
+            '3day': '3 dni',
+            weekly: 'Tygodniowa',
+            monthly: 'Miesięczna',
+            smoothed_readouts: 'Wygładzone odczyty',
+            readouts: 'Odczyty glukozy',
+            trend: 'Trend'
+        }
+    };
+
+    let timelineLanguage = localStorage.getItem('accu_timeline_language') === 'pl' ? 'pl' : 'en';
+
+    function updateTimelineLanguage() {
+        const translations = timelineTranslations[timelineLanguage];
+        document.querySelectorAll('[data-timeline-i18n]').forEach(element => {
+            element.textContent = translations[element.dataset.timelineI18n];
+            element.lang = timelineLanguage;
+        });
+        document.querySelectorAll('[data-timeline-resolution]').forEach(element => {
+            element.setAttribute('aria-label', translations.resolution_aria);
+            element.lang = timelineLanguage;
+        });
+        document.querySelectorAll('[data-timeline-language]').forEach(element => {
+            element.value = timelineLanguage;
+        });
+    }
+
+    function changeTimelineLanguage(language) {
+        if (!(language in timelineTranslations)) return;
+        timelineLanguage = language;
+        localStorage.setItem('accu_timeline_language', language);
+        updateTimelineLanguage();
+        refreshTimelineLanguage();
+    }
+</script>

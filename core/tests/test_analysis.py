@@ -1,4 +1,4 @@
-"""Testes do módulo de análise (:mod:`src.analysis`)."""
+"""Tests for the analysis module (:mod:`src.analysis`)."""
 
 from __future__ import annotations
 
@@ -25,13 +25,14 @@ from src.analysis import (
     load_dataset,
     mgdl_to_mmol,
     monitoring_profile,
+    rolling_mean,
     time_in_range,
     weekday_profile,
 )
 
 
 def make_readings(values: list[int], start: datetime | None = None) -> list[Reading]:
-    """Cria leituras espaçadas de 12 h a partir de ``start``."""
+    """Create readings spaced 12 h apart starting from ``start``."""
     base = start or datetime(2023, 1, 1, 8, 0)
     return [
         Reading(
@@ -76,7 +77,7 @@ class TestDescribe:
 
     def test_sd_is_sample(self):
         stats = describe(make_readings([100, 200]))
-        # desvio amostral de [100, 200] = 70.71 (não 50)
+        # sample SD of [100, 200] = 70.71 (not 50)
         assert stats.sd == pytest.approx(70.7107, rel=1e-3)
 
     def test_cv_flag(self):
@@ -113,7 +114,7 @@ class TestTimeInRange:
         assert tir.above_range_pct == pytest.approx(0.0)
 
     def test_boundaries(self):
-        # 54 entra em "low", 70 entra em "in_range", 180 em "high"
+        # 54 falls into "low", 70 into "in_range", 180 into "high"
         tir = time_in_range(make_readings([54, 70, 180]))
         assert tir.count("low") == 1
         assert tir.count("in_range") == 1
@@ -132,7 +133,7 @@ class TestIndicators:
         assert indicators.ea1c_adag == pytest.approx((150 + 46.7) / 28.7)
 
     def test_known_gmi(self):
-        # média 154 mg/dL -> GMI ~7.0% (Bergenstal et al.)
+        # mean 154 mg/dL -> GMI ~7.0% (Bergenstal et al.)
         indicators = glycemic_indicators(make_readings([154, 154]))
         assert indicators.gmi == pytest.approx(6.99, abs=0.05)
 
@@ -219,11 +220,11 @@ class TestProfiles:
         assert profiles[1].slot == 21
 
     def test_weekday_profile(self):
-        # 2023-01-02 é uma segunda-feira
+        # 2023-01-02 is a Monday
         readings = make_readings([100], start=datetime(2023, 1, 2, 8, 0))
         profiles = weekday_profile(readings)
         assert len(profiles) == 1
-        assert profiles[0].label == "Segunda"
+        assert profiles[0].label == "Monday"
         assert profiles[0].slot == 0
 
 
@@ -232,7 +233,7 @@ class TestMealContext:
         base = datetime(2023, 1, 1, 7, 0)
         readings = [
             Reading(timestamp=base, value_mgdl=100),  # jejum
-            # pós-prandial
+            # postprandial
             Reading(timestamp=base + timedelta(hours=2), value_mgdl=140),
             Reading(timestamp=base + timedelta(hours=5), value_mgdl=120),  # outra
         ]
@@ -316,6 +317,77 @@ class TestAnalyze:
         assert result.tir_meets_target is False
 
 
+class TestRollingMean:
+    def test_empty_returns_empty(self):
+        assert rolling_mean([]) == []
+
+    def test_single_reading_returns_empty(self):
+        # a single point is not meaningful as a trend
+        assert rolling_mean(make_readings([100])) == []
+
+    def test_all_same_value(self):
+        readings = make_readings([120] * 6)
+        result = rolling_mean(readings)
+        assert len(result) == 6
+        for _, v in result:
+            assert v == pytest.approx(120.0)
+
+    def test_length_matches_readings(self):
+        readings = make_readings([80, 100, 120, 140, 160])
+        result = rolling_mean(readings)
+        assert len(result) == len(readings)
+
+    def test_timestamps_preserved_in_order(self):
+        readings = make_readings([100, 110, 120])
+        result = rolling_mean(readings)
+        timestamps = [t for t, _ in result]
+        assert timestamps == sorted(timestamps)
+        assert timestamps[0] == readings[0].timestamp
+        assert timestamps[-1] == readings[-1].timestamp
+
+    def test_centre_reading_smoothed_by_neighbours(self):
+        # readings spaced 12 h apart; 7-day window (168 h) covers all 5
+        readings = make_readings([80, 100, 200, 100, 80])
+        result = rolling_mean(readings)
+        _, centre_smooth = result[2]
+        raw_centre = 200.0
+        # smoothed value must be pulled toward the lower neighbours
+        assert centre_smooth < raw_centre
+        assert centre_smooth == pytest.approx((80 + 100 + 200 + 100 + 80) / 5)
+
+    def test_narrow_window_keeps_outlier(self):
+        # 1-day window means only immediate neighbours matter
+        base = datetime(2023, 1, 1, 12, 0)
+        readings = [
+            Reading(timestamp=base + timedelta(days=i), value_mgdl=100 + i * 50)
+            for i in range(5)
+        ]
+        result = rolling_mean(readings, window_days=1.0)
+        # each point's window covers only itself + readings within 12 h
+        # for the first reading (day 0) only itself is in the 12-h half-window
+        assert result[0][1] == pytest.approx(100.0)
+
+    def test_monotone_input_gives_smooth_monotone_output(self):
+        # linearly rising values: smoothed values should also rise monotonically
+        readings = make_readings(list(range(100, 150, 5)))  # 10 readings
+        result = rolling_mean(readings, window_days=3.0)
+        values = [v for _, v in result]
+        for a, b in zip(values, values[1:], strict=False):
+            assert a <= b + 1e-9  # allow for floating-point noise
+
+    def test_integrate_with_analyze(self):
+        dataset = Dataset(readings=make_readings([100, 120, 80, 140, 110]))
+        analysis = analyze(dataset)
+        assert len(analysis.smooth) == len(dataset.readings)
+        for t, v in analysis.smooth:
+            assert isinstance(t, datetime)
+            assert 0 < v < 500  # sanity
+
+    def test_analyze_empty_dataset_has_empty_smooth(self):
+        analysis = analyze(Dataset())
+        assert analysis.smooth == []
+
+
 class TestDatasetIO:
     def test_load_dataset(self, tmp_path):
         payload = (
@@ -347,4 +419,4 @@ class TestDatasetIO:
 
     def test_missing_file(self, tmp_path):
         with pytest.raises(FileNotFoundError):
-            load_dataset(tmp_path / "nao-existe.json")
+            load_dataset(tmp_path / "does-not-exist.json")

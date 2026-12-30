@@ -1,19 +1,19 @@
-"""Handshake de associação com o glicosímetro (APDU ``E2``/``E3``/``E7``).
+"""Association handshake with the meter (APDUs ``E2``/``E3``/``E7``).
 
-Fluxo implementado (idêntico ao ``emogenet/accuchek``, fases 1 a 9)::
+Implemented flow (identical to ``emogenet/accuchek``, phases 1–9)::
 
     1. control transfer GET_STATUS
-    2. IN  — pairing request do aparelho      (E2 00)
-    3. OUT — pairing confirmation              (E3 00 + 44 B)
-    4. IN  — config info (configuração estendida)
-    5. OUT — config received confirmation      (E7 00 … 02 01 … 0D 1C)
-    6. OUT — MDS attribute request             (E7 00 … 01 03)
-    7. IN  — MDS response (modelo, serial, hora do aparelho)
-    8. OUT — action request GET_INFO           (E7 00 … 01 07 … 0C 0D)
+    2. IN  — pairing request from the meter      (E2 00)
+    3. OUT — pairing confirmation                 (E3 00 + 44 B)
+    4. IN  — config info (extended configuration)
+    5. OUT — config received confirmation         (E7 00 … 02 01 … 0D 1C)
+    6. OUT — MDS attribute request                (E7 00 … 01 03)
+    7. IN  — MDS response (model, serial, device clock)
+    8. OUT — action request GET_INFO              (E7 00 … 01 07 … 0C 0D)
     9. IN  — action response
 
-⚠️ O aparelho **inicia** a associação: o passo 2 é uma leitura, não uma
-escrita. Se a tela mostrar "transferindo dados", o pedido já está na fila.
+⚠️ The **meter** initiates the association: step 2 is a read, not a write.
+If the meter screen shows "transferring data", the request is already queued.
 """
 
 from __future__ import annotations
@@ -37,25 +37,26 @@ from .parser import (
 
 logger = logging.getLogger(__name__)
 
-#: Tentativas de leitura do pairing request. O aparelho **inicia** a
-#: associação e manda o pedido uma única vez, logo após a conexão USB.
-#: Leituras vazias (ZLP) ou timeouts significam "o pedido já foi embora".
+#: Read attempts for the pairing request. The meter **initiates** association
+#: and sends the request once, right after the USB connection is made.
+#: Empty reads (ZLP) or timeouts mean the request is no longer buffered.
 PAIRING_REQUEST_ATTEMPTS: Final = 100
 
-#: Pausa entre as tentativas de leitura do pairing request.
+#: Delay between pairing-request read attempts.
 PAIRING_REQUEST_DELAY: Final = 0.2
 
 
 class ProtocolError(RuntimeError):
-    """O aparelho respondeu de forma inesperada.
+    """The meter replied in an unexpected way.
 
-    A mensagem original costuma ser útil: o hexdump já foi logado em DEBUG.
+    The original message is usually useful; the hexdump was already logged at
+    DEBUG level.
     """
 
 
 @dataclass
 class DeviceInfo:
-    """Identificação do aparelho, lida do MDS (handle 0)."""
+    """Meter identification, read from the MDS attribute list (handle 0)."""
 
     model: str | None = None
     serial: str | None = None
@@ -65,7 +66,7 @@ class DeviceInfo:
 
 @dataclass
 class Session:
-    """Estado de uma sessão aberta com o aparelho."""
+    """State of an open session with the meter."""
 
     device: Device
     invoke_id: int = 0
@@ -75,51 +76,51 @@ class Session:
     info: DeviceInfo = field(default_factory=DeviceInfo)
 
     def next_invoke_id(self) -> int:
-        """Devolve o próximo invoke-id a usar numa pergunta.
+        """Return the next invoke-id to use in a request.
 
-        A regra do protocolo é: a próxima pergunta usa ``invoke_id + 1``.
-        Errar aqui faz o aparelho **abandonar em silêncio**.
+        The protocol rule is: the next request must use ``invoke_id + 1``.
+        Getting this wrong causes the meter to **silently drop the session**.
         """
         return self.invoke_id + 1
 
     def sync_invoke_id(self, response: bytes) -> int:
         """Atualiza o invoke-id a partir da resposta recebida (offset 6)."""
         _, invoke_id = phdc.parse_apdu_header(response)
-        logger.debug("invoke-id da resposta: %d", invoke_id)
+        logger.debug("response invoke-id: %d", invoke_id)
         self.invoke_id = invoke_id
         return invoke_id
 
 
 def associate(dev: Device, deadline: float | None = None) -> Session:
-    """Executa o handshake completo e devolve a sessão pronta para a leitura.
+    """Run the full association handshake and return a session ready for reading.
 
-    Levanta :class:`ProtocolError` se qualquer resposta não for a esperada.
+    Raises :class:`ProtocolError` if any response is not what is expected.
 
-    ``deadline`` é um instante absoluto (``time.monotonic()``)-limite para
-    esperar o pairing request do aparelho; sem ele, espera-se o tempo todo.
+    ``deadline`` is an absolute ``time.monotonic()`` deadline for waiting for
+    the pairing request; if omitted, the full attempt budget is used.
     """
     session = Session(device=dev)
 
-    # --- passo 1: GET_STATUS (control transfer) ---------------------------
-    logger.info("passo 1: GET_STATUS (control transfer)")
+    # --- step 1: GET_STATUS (control transfer) ---------------------------
+    logger.info("step 1: GET_STATUS (control transfer)")
     dev.control_get_status()
 
-    # --- passo 2: pairing request (enviado pelo aparelho) ----------------
-    logger.info("passo 2: lendo pairing request")
+    # --- step 2: pairing request (sent by the meter) ---------------------
+    logger.info("step 2: reading pairing request")
     request = _read_pairing_request(dev, deadline)
     apdu_type, _ = phdc.parse_apdu_header(request)
     if apdu_type != phdc.APDU_TYPE_ASSOCIATION_REQUEST:
         raise ProtocolError(
-            f"esperava pairing request (E2 00), veio 0x{apdu_type:04X}: "
+            f"expected pairing request (E2 00), got 0x{apdu_type:04X}: "
             f"{request.hex()}"
         )
 
-    # --- passo 3: pairing confirmation -----------------------------------
-    logger.info("passo 3: enviando pairing confirmation")
+    # --- step 3: pairing confirmation ------------------------------------
+    logger.info("step 3: sending pairing confirmation")
     dev.bulk_out(phdc.association_response())
 
-    # --- passo 4: config info --------------------------------------------
-    logger.info("passo 4: lendo config info")
+    # --- step 4: config info ---------------------------------------------
+    logger.info("step 4: reading config info")
     config_raw = dev.read_apdu()
     session.sync_invoke_id(config_raw)
     session.config = parse_config(config_raw)
@@ -128,32 +129,32 @@ def associate(dev: Device, deadline: float | None = None) -> Session:
 
     if session.pm_store_handle is None:
         raise ProtocolError(
-            "objeto PM-Store (MDC_MOC_VMO_PMSTORE) não encontrado no config info; "
-            f"objetos vistos: {[o.class_name for o in session.config.objects]}"
+            "PM-Store object (MDC_MOC_VMO_PMSTORE) not found in config info; "
+            f"objects seen: {[o.class_name for o in session.config.objects]}"
         )
 
-    # --- passo 5: config received confirmation ----------------------------
-    logger.info("passo 5: enviando config received confirmation")
+    # --- step 5: config received confirmation ----------------------------
+    logger.info("step 5: sending config received confirmation")
     dev.bulk_out(phdc.config_confirmation(session.invoke_id))
 
-    # --- passos 6 e 7: atributos do MDS (modelo, serial, hora) ------------
-    logger.info("passo 6: requesting MDS attributes")
+    # --- steps 6 and 7: MDS attributes (model, serial, device clock) -----
+    logger.info("step 6: requesting MDS attributes")
     dev.bulk_out(phdc.get_request(handle=0, invoke_id=session.next_invoke_id()))
 
-    logger.info("passo 7: reading MDS response")
+    logger.info("step 7: reading MDS response")
     mds_raw = dev.read_apdu()
     session.sync_invoke_id(mds_raw)
     session.info = parse_mds_info(mds_raw)
 
     logger.info(
-        "aparelho: modelo=%s serial=%s hora=%s",
+        "meter: model=%s serial=%s device_time=%s",
         session.info.model,
         session.info.serial,
         session.info.device_time,
     )
 
-    # --- passo 8: action request GET_INFO ---------------------------------
-    logger.info("passo 8: action request GET_INFO")
+    # --- step 8: action request GET_INFO ---------------------------------
+    logger.info("step 8: action request GET_INFO")
     dev.bulk_out(
         phdc.action_request(
             handle=session.pm_store_handle,
@@ -163,7 +164,7 @@ def associate(dev: Device, deadline: float | None = None) -> Session:
         )
     )
 
-    logger.info("passo 9: reading action response")
+    logger.info("step 9: reading action response")
     action_raw = dev.read_apdu()
     session.sync_invoke_id(action_raw)
 
@@ -171,12 +172,12 @@ def associate(dev: Device, deadline: float | None = None) -> Session:
 
 
 def _read_pairing_request(dev: Device, deadline: float | None = None) -> bytes:
-    """Lê o pairing request, ignorando leituras vazias e timeouts.
+    """Read the pairing request, ignoring empty reads and timeouts.
 
-    O Accu-Chek Active **reenvia** o pedido de associação (``E2 00``)
-    periodicamente (≈ 1 s) enquanto espera a confirmação do host, então
-    basta manter a sessão de leitura aberta até ele aparecer. As ZLPs que
-    vêm antes são descartadas.
+    The Accu-Chek Active **re-sends** the association request (``E2 00``)
+    approximately every second while waiting for the host confirmation, so
+    keeping the read loop open until it arrives is sufficient. ZLPs that
+    arrive first are discarded.
     """
     for attempt in range(1, PAIRING_REQUEST_ATTEMPTS + 1):
         if deadline is not None and time.monotonic() >= deadline:
@@ -184,34 +185,31 @@ def _read_pairing_request(dev: Device, deadline: float | None = None) -> bytes:
         try:
             request = dev.bulk_in()
         except DeviceTimeoutError:
-            logger.debug(
-                "tentativa %d: nada no endpoint IN (timeout)", attempt
-            )
+            logger.debug("attempt %d: nothing on IN endpoint (timeout)", attempt)
             continue
         if request:
             return request
-        logger.debug("tentativa %d: leitura vazia (ZLP)", attempt)
+        logger.debug("attempt %d: empty read (ZLP)", attempt)
         time.sleep(PAIRING_REQUEST_DELAY)
 
     raise ProtocolError(
-        "o aparelho não mandou o pairing request (E2 00) dentro do prazo. "
-        "Deixe o aparelho na tela de transferência de dados e rode o comando "
-        "de novo; se ele estiver parado, desligue e ligue o aparelho para "
-        "reiniciar o pedido de associação."
+        "meter did not send the pairing request (E2 00) within the deadline. "
+        "Leave the meter on the data-transfer screen and try again; if the "
+        "meter is idle, power-cycle it to restart the association request."
     )
 
 
 def parse_mds_info(buffer: bytes) -> DeviceInfo:
-    """Extrai modelo/serial/hora do APDU de resposta do MDS.
+    """Extract model, serial and device time from the MDS GET-response APDU.
 
-    A resposta a um GET traz uma lista de atributos no offset 18 (medido nos
-    bytes reais do Active). Cada atributo é ``[class(2)][tamanho(2)][valor]``.
+    The GET response carries an attribute list at offset 18 (measured on real
+    Active captures). Each attribute is ``[class(2)][size(2)][value]``.
     """
     info = DeviceInfo()
     try:
         attributes = parse_get_response(buffer)
     except ValueError as exc:
-        logger.warning("não foi possível parsear a resposta do MDS: %s", exc)
+        logger.warning("Could not parse MDS response: %s", exc)
         return info
 
     for attr_class, value in attributes:
@@ -234,10 +232,10 @@ def parse_mds_info(buffer: bytes) -> DeviceInfo:
 
 
 def _extract_model(value: bytes) -> str | None:
-    """Extrai o modelo do aparelho do atributo ``MDC_ATTR_ID_MODEL``.
+    """Extract the meter model from the ``MDC_ATTR_ID_MODEL`` attribute.
 
-    No Active o atributo traz duas cadeias MDER: o fabricante
-    (``"Roche"``) e o modelo (``"2102"``). O modelo é o que interessa.
+    On the Active the attribute carries two MDER strings: the manufacturer
+    (``"Roche"``) and the model number (``"2102"``). The model is what matters.
     """
     texts = _decode_mder_strings(value)
     for text in texts:
@@ -247,16 +245,16 @@ def _extract_model(value: bytes) -> str | None:
 
 
 def _extract_serial(value: bytes) -> str | None:
-    """Extrai o número de série da "production spec" do aparelho.
+    """Extract the serial number from the meter's "production spec" attribute.
 
-    O aparelho manda o texto já rotulado (``"serial-number: XXXXXXXXX"``);
-    o rótulo é descartado e o que sobra é devolvido.
+    The meter sends the value pre-labelled (``"serial-number: XXXXXXXXX"``);
+    the label prefix is stripped and the remainder is returned.
     """
     entries = parse_production_spec(value)
     text = entries.get("serial-number", "")
     if not text:
         return None
-    # Tira o rótulo "serial-number: " (ou similar) que o aparelho prepende.
+    # Strip the "serial-number: " (or similar) prefix that the meter prepends.
     stripped = re.sub(r"^[^:]*:\s*", "", text).strip()
     match = re.search(r"\d+", stripped)
     if match:
@@ -279,7 +277,7 @@ def _format_device_time(value: bytes) -> str | None:
 
 
 def _decode_mder_strings(value: bytes) -> list[str]:
-    """Extrai as cadeias de um OCTET STRING do MDER (``[tamanho(2)][texto]``)."""
+    """Extract strings from an MDER OCTET STRING (``[length(2)][text]``)."""
     strings: list[str] = []
     offset = 0
     while offset + 2 <= len(value):
@@ -294,7 +292,7 @@ def _decode_mder_strings(value: bytes) -> list[str]:
 
 
 def _decode_text(value: bytes) -> str | None:
-    """Tenta decodificar um atributo de texto (MDER usa OCTET STRING cru)."""
+    """Try to decode a plain-text attribute (MDER wraps it in a raw OCTET STRING)."""
     if not value:
         return None
     try:

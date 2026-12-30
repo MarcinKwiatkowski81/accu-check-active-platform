@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ACCU-CHEK Active | Clinical Diabetes Management Platform</title>
+    <title data-i18n="page_title">ACCU-CHEK Active | Clinical Diabetes Management Platform</title>
     <!-- Google Fonts: Cairo & Outfit & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -915,13 +915,19 @@
                 <i class="fa-solid fa-heart-pulse"></i>
             </div>
             <div class="logo-text">
-                <h1><span id="brandName">ACCU-CHEK</span> Glucose Analytics Platform</h1>
+                <h1><span id="brandName">ACCU-CHEK</span> <span data-i18n="brand_heading">Glucose Analytics Platform</span></h1>
                 <p id="brandSubtitle">Advanced Clinical USB Health System (ISO/IEEE 11073-20601 Protocol)</p>
             </div>
         </div>
 
         <div class="header-actions">
-
+            <label for="timelineLanguageSelect" style="font-size:12px; color:var(--text-secondary);">
+                Language / Język
+                <select id="timelineLanguageSelect" data-timeline-language onchange="changeTimelineLanguage(this.value)" style="background:#1F2937; color:white; border:1px solid var(--border-subtle); border-radius:6px; padding:5px 8px; font-family:inherit; font-size:12px; cursor:pointer;">
+                    <option value="en">English</option>
+                    <option value="pl">Polski</option>
+                </select>
+            </label>
 
             <!-- Target Range Modifier Button -->
             <button class="btn btn-glass" onclick="showRangeModal()" id="btnTargetRange">
@@ -929,9 +935,6 @@
             </button>
             <button class="btn btn-glass" onclick="showTimeModal()" id="btnMeterClock">
                 <i class="fa-solid fa-clock"></i> <span data-i18n="btn_meter_clock">Meter Clock</span>
-            </button>
-            <button class="btn btn-glass" onclick="loadSampleData()" id="btnDemoData">
-                <i class="fa-solid fa-flask"></i> <span data-i18n="btn_demo_data">Demo Data</span>
             </button>
             <a id="btnExportCsv" href="/api/export-csv" class="btn btn-glass">
                 <i class="fa-solid fa-file-excel"></i> <span data-i18n="btn_export_excel">Export CSV / Excel</span>
@@ -948,61 +951,185 @@
             <!-- Scalable SVG Rendering of Roche Accu-Chek Active -->
             <div class="device-svg-wrapper">
                 <div class="device-pulse-ring"></div>
-                <svg viewBox="0 0 140 220" xmlns="http://www.w3.org/2000/svg">
+                <svg viewBox="0 0 140 230" xmlns="http://www.w3.org/2000/svg">
                     <defs>
-                        <filter id="meterShadow" x="-20%" y="-20%" width="140%" height="140%">
-                            <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#000000" flood-opacity="0.6"/>
+                        <!-- Drop shadow for the body -->
+                        <filter id="meterShadow" x="-25%" y="-10%" width="150%" height="130%">
+                            <feDropShadow dx="0" dy="8" stdDeviation="7"
+                                          flood-color="#000" flood-opacity="0.65"/>
                         </filter>
+                        <!-- Main body: slim light-grey plastic, dark-mode friendly -->
                         <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stop-color="#2D323E"/>
-                            <stop offset="35%" stop-color="#1B1E26"/>
-                            <stop offset="100%" stop-color="#0F1117"/>
+                            <stop offset="0%"   stop-color="#2A2F3B"/>
+                            <stop offset="40%"  stop-color="#1E2330"/>
+                            <stop offset="100%" stop-color="#141720"/>
                         </linearGradient>
+                        <!-- Thin left-edge highlight (simulates plastic sheen) -->
+                        <linearGradient id="edgeSheen" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%"   stop-color="rgba(255,255,255,0.18)"/>
+                            <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+                        </linearGradient>
+                        <!-- Screen: deep dark LCD -->
                         <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                            <stop offset="0%" stop-color="#051C1F"/>
-                            <stop offset="100%" stop-color="#020E10"/>
+                            <stop offset="0%"   stop-color="#061018"/>
+                            <stop offset="100%" stop-color="#020810"/>
                         </linearGradient>
-                        <linearGradient id="orangePort" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stop-color="#EA580C"/>
-                            <stop offset="50%" stop-color="#F97316"/>
-                            <stop offset="100%" stop-color="#C2410C"/>
+                        <!-- Strip port: Accu-Chek Instant signature teal/blue -->
+                        <linearGradient id="stripGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%"   stop-color="#0EA5E9"/>
+                            <stop offset="100%" stop-color="#0284C7"/>
                         </linearGradient>
-                        <linearGradient id="btnGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stop-color="#4B5563"/>
+                        <!-- Front buttons -->
+                        <linearGradient id="btnGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%"   stop-color="#374151"/>
                             <stop offset="100%" stop-color="#1F2937"/>
+                        </linearGradient>
+                        <!-- USB port -->
+                        <linearGradient id="usbGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%"   stop-color="#374151"/>
+                            <stop offset="100%" stop-color="#111827"/>
                         </linearGradient>
                     </defs>
 
-                    <path d="M70 12 C105 12 126 36 126 78 C126 130 115 190 70 190 C25 190 14 130 14 78 C14 36 35 12 70 12 Z" 
-                          fill="url(#bodyGrad)" stroke="#374151" stroke-width="2.5" filter="url(#meterShadow)"/>
-                    <path d="M70 15 C102 15 122 38 122 78 C122 128 112 186 70 186 C28 186 18 128 18 78 C18 38 38 15 70 15 Z" 
-                          fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.2"/>
+                    <!-- ── BODY ─────────────────────────────────────────── -->
+                    <!-- Accu-Chek Instant: slim rectangular body, top corners -->
+                    <!-- more rounded than bottom (strip goes in the top)      -->
+                    <rect x="22" y="14" width="96" height="196" rx="18" ry="18"
+                          fill="url(#bodyGrad)" stroke="#2D3748" stroke-width="2"
+                          filter="url(#meterShadow)"/>
+                    <!-- Left-edge highlight (plastic sheen) -->
+                    <rect x="22" y="14" width="14" height="196" rx="18"
+                          fill="url(#edgeSheen)" opacity="0.6"/>
+                    <!-- Inner bezel line -->
+                    <rect x="24" y="16" width="92" height="192" rx="16"
+                          fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
 
-                    <text x="70" y="32" font-family="'Outfit', sans-serif" font-size="7" font-weight="800" fill="#E5E7EB" text-anchor="middle" letter-spacing="1">ROCHE</text>
-                    <text x="70" y="40" font-family="'Outfit', sans-serif" font-size="5.2" font-weight="700" fill="#38BDF8" text-anchor="middle" letter-spacing="0.5">ACCU-CHEK</text>
-                    <text x="70" y="46" font-family="'Outfit', sans-serif" font-size="4.5" font-weight="500" fill="#9CA3AF" text-anchor="middle">Active</text>
+                    <!-- ── STRIP PORT (top centre) ──────────────────────── -->
+                    <!-- The Instant inserts test strips from the top of the  -->
+                    <!-- device; the port surround is the brand's blue colour  -->
+                    <rect x="44" y="10" width="52" height="14" rx="5"
+                          fill="url(#stripGrad)" stroke="#075985" stroke-width="1"/>
+                    <!-- Dark slot opening -->
+                    <rect x="56" y="12" width="28" height="7" rx="2.5"
+                          fill="#020810"/>
+                    <!-- Slot highlight -->
+                    <rect x="57" y="13" width="26" height="2" rx="1"
+                          fill="rgba(255,255,255,0.12)"/>
 
-                    <rect x="33" y="52" width="74" height="48" rx="7" fill="url(#screenGrad)" stroke="#1E293B" stroke-width="1.8"/>
-                    <rect x="35" y="54" width="70" height="44" rx="5" fill="none" stroke="rgba(6, 182, 212, 0.2)" stroke-width="1"/>
+                    <!-- ── BRAND LABEL (above screen) ──────────────────── -->
+                    <text x="70" y="36"
+                          font-family="'Outfit', sans-serif" font-size="6.2"
+                          font-weight="800" fill="#CBD5E1" text-anchor="middle"
+                          letter-spacing="1.4">ROCHE</text>
+                    <text x="70" y="44"
+                          font-family="'Outfit', sans-serif" font-size="5"
+                          font-weight="700" fill="#38BDF8" text-anchor="middle"
+                          letter-spacing="0.6">Accu-Chek</text>
 
-                    <g id="meterScreenText">
-                        <text x="70" y="81" font-family="'Outfit', monospace" font-size="22" font-weight="800" fill="#22D3EE" text-anchor="middle" letter-spacing="2">PC</text>
-                        <text x="70" y="93" font-family="'Outfit', sans-serif" font-size="6.5" font-weight="600" fill="#67E8F9" text-anchor="middle">USB LINK</text>
-                    </g>
+                    <!-- ── SCREEN ──────────────────────────────────────── -->
+                    <!-- Bezel -->
+                    <rect x="28" y="50" width="84" height="108" rx="7"
+                          fill="#0A0F1A" stroke="#1E293B" stroke-width="1.5"/>
+                    <!-- Active LCD area -->
+                    <rect x="30" y="52" width="80" height="104" rx="5"
+                          fill="url(#screenGrad)"/>
 
-                    <circle cx="51" cy="122" r="13" fill="url(#btnGrad)" stroke="#4B5563" stroke-width="1.5"/>
-                    <circle cx="51" cy="122" r="10" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
-                    <text x="51" y="126" font-family="'Outfit', sans-serif" font-size="11" font-weight="800" fill="#D1D5DB" text-anchor="middle">S</text>
+                    <!-- Date / time row -->
+                    <rect x="30" y="52" width="80" height="15" rx="5"
+                          fill="rgba(14,165,233,0.12)"/>
+                    <text x="70" y="62"
+                          font-family="'Outfit', monospace" font-size="6.5"
+                          font-weight="600" fill="#7DD3FC" text-anchor="middle"
+                          letter-spacing="0.3">29.12.2026  16:04</text>
 
-                    <circle cx="89" cy="122" r="13" fill="url(#btnGrad)" stroke="#4B5563" stroke-width="1.5"/>
-                    <circle cx="89" cy="122" r="10" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
-                    <text x="89" y="126" font-family="'Outfit', sans-serif" font-size="11" font-weight="800" fill="#D1D5DB" text-anchor="middle">M</text>
+                    <!-- Bluetooth icon (top-right of screen) -->
+                    <!-- Simple ⚡-style BT glyph built from paths -->
+                    <text x="100" y="62"
+                          font-family="monospace" font-size="7"
+                          fill="#60A5FA" text-anchor="middle">&#x1D4D1;</text>
+                    <!-- Simpler: small filled circle as BT indicator -->
+                    <circle cx="102" cy="59" r="3.5"
+                            fill="none" stroke="#3B82F6" stroke-width="1"/>
+                    <circle cx="102" cy="59" r="1.5" fill="#60A5FA"/>
 
-                    <rect x="52" y="180" width="36" height="12" rx="3" fill="url(#orangePort)" stroke="#9A3412" stroke-width="1"/>
-                    <rect x="58" y="184" width="24" height="4" rx="1.5" fill="#431407"/>
-                    <rect x="62" y="187" width="16" height="26" rx="2" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.8"/>
-                    <rect x="65" y="191" width="10" height="7" rx="1" fill="#0284C7"/>
-                    <rect x="67" y="205" width="6" height="3" fill="#F97316"/>
+                    <!-- Battery indicator (top-left of screen) -->
+                    <rect x="33" y="56" width="14" height="6" rx="1.5"
+                          fill="none" stroke="#64748B" stroke-width="0.8"/>
+                    <rect x="47" y="58" width="2" height="2" rx="0.5"
+                          fill="#64748B"/>
+                    <rect x="34" y="57" width="10" height="4" rx="1"
+                          fill="#22C55E"/>
+
+                    <!-- Large glucose value -->
+                    <text x="70" y="101"
+                          font-family="'Outfit', monospace" font-size="36"
+                          font-weight="800" fill="#22D3EE" text-anchor="middle"
+                          letter-spacing="-1">94</text>
+
+                    <!-- Unit label -->
+                    <text x="70" y="113"
+                          font-family="'Outfit', sans-serif" font-size="7"
+                          font-weight="600" fill="#67E8F9" text-anchor="middle"
+                          letter-spacing="0.5">mg/dL</text>
+
+                    <!-- Trend arrow  → (stable) -->
+                    <text x="70" y="130"
+                          font-family="'Outfit', sans-serif" font-size="13"
+                          font-weight="400" fill="#10B981" text-anchor="middle">&#x2192;</text>
+
+                    <!-- Bottom status bar on screen -->
+                    <rect x="30" y="143" width="80" height="13" rx="0"
+                          fill="rgba(16,185,129,0.14)"/>
+                    <rect x="30" y="143" width="80" height="1"
+                          fill="rgba(16,185,129,0.4)"/>
+                    <text x="70" y="153"
+                          font-family="'Outfit', sans-serif" font-size="6"
+                          font-weight="700" fill="#34D399" text-anchor="middle"
+                          letter-spacing="0.8">IN RANGE</text>
+
+                    <!-- ── MODEL NAME (below screen) ───────────────────── -->
+                    <text x="70" y="174"
+                          font-family="'Outfit', sans-serif" font-size="7"
+                          font-weight="700" fill="#38BDF8" text-anchor="middle"
+                          letter-spacing="1">Instant</text>
+
+                    <!-- ── FRONT BUTTONS (two pill-shaped, below screen) ── -->
+                    <!-- Left button: back / scroll -->
+                    <rect x="32" y="180" width="32" height="13" rx="6.5"
+                          fill="url(#btnGrad)" stroke="#4B5563" stroke-width="1"/>
+                    <text x="48" y="190"
+                          font-family="'Outfit', sans-serif" font-size="7"
+                          font-weight="700" fill="#9CA3AF" text-anchor="middle">&#x25C0;</text>
+
+                    <!-- Right button: confirm / on -->
+                    <rect x="76" y="180" width="32" height="13" rx="6.5"
+                          fill="url(#btnGrad)" stroke="#4B5563" stroke-width="1"/>
+                    <text x="92" y="190"
+                          font-family="'Outfit', sans-serif" font-size="7"
+                          font-weight="700" fill="#9CA3AF" text-anchor="middle">&#x25BA;</text>
+
+                    <!-- ── USB MICRO PORT (bottom centre) ─────────────── -->
+                    <!-- Outer housing -->
+                    <rect x="56" y="204" width="28" height="9" rx="4"
+                          fill="url(#usbGrad)" stroke="#374151" stroke-width="1"/>
+                    <!-- Inner opening -->
+                    <rect x="61" y="206" width="18" height="4" rx="2"
+                          fill="#020810" stroke="#1E293B" stroke-width="0.5"/>
+                    <!-- USB label -->
+                    <text x="70" y="219"
+                          font-family="'Outfit', sans-serif" font-size="4.5"
+                          font-weight="600" fill="#4B5563" text-anchor="middle"
+                          letter-spacing="0.5">micro-USB</text>
+
+                    <!-- ── SIDE DETAIL: left-edge volume/scroll wheel ───── -->
+                    <rect x="18" y="100" width="5" height="30" rx="2.5"
+                          fill="#1F2937" stroke="#374151" stroke-width="1"/>
+                    <rect x="19" y="108" width="3" height="2" rx="1"
+                          fill="#4B5563"/>
+                    <rect x="19" y="113" width="3" height="2" rx="1"
+                          fill="#4B5563"/>
+                    <rect x="19" y="118" width="3" height="2" rx="1"
+                          fill="#4B5563"/>
                 </svg>
             </div>
 
@@ -1027,9 +1154,6 @@
         </div>
 
         <div class="device-banner-actions">
-            <button id="btnInstallDriver" class="btn btn-primary" onclick="showDriverModal()" style="display: none;">
-                <i class="fa-solid fa-download"></i> <span data-i18n="btn_install_winusb">Install WinUSB Driver</span>
-            </button>
             <button id="btnSync" class="btn btn-emerald" onclick="syncDeviceData()">
                 <i class="fa-solid fa-rotate"></i> <span data-i18n="btn_sync_now">Read & Sync Meter Data Now</span>
             </button>
@@ -1101,7 +1225,17 @@
                     <i class="fa-solid fa-chart-area"></i>
                     <span data-i18n="chart_timeline_title">Blood Glucose Chronological Timeline</span>
                 </div>
-                <div style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 10px;">
+                <div style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <label for="timelineResolutionSelect" style="display:flex; align-items:center; gap:6px;">
+                        <span data-timeline-i18n="resolution">Resolution:</span>
+                        <select id="timelineResolutionSelect" data-timeline-resolution onchange="changeTimelineResolution(this.value)" aria-label="Timeline data resolution" style="background:#1F2937; color:white; border:1px solid var(--border-subtle); border-radius:6px; padding:5px 8px; font-family:inherit; font-size:12px; cursor:pointer;">
+                            <option value="hourly" data-timeline-i18n="hourly">Hourly</option>
+                            <option value="daily" data-timeline-i18n="daily" selected>1 Day</option>
+                            <option value="3day" data-timeline-i18n="3day">3 Days</option>
+                            <option value="weekly" data-timeline-i18n="weekly">Weekly</option>
+                            <option value="monthly" data-timeline-i18n="monthly">Monthly</option>
+                        </select>
+                    </label>
                     <span><i class="fa-solid fa-circle" style="color: #10B981; font-size: 9px;"></i> <span id="legendTargetText">Target 70-180</span></span>
                     <span><i class="fa-solid fa-circle" style="color: #F59E0B; font-size: 9px;"></i> <span id="legendHighText">High &gt; 180</span></span>
                     <span><i class="fa-solid fa-circle" style="color: #EF4444; font-size: 9px;"></i> <span id="legendLowText">Low &lt; 70</span></span>
@@ -1349,42 +1483,7 @@
     </div>
 </div>
 
-<!-- Driver Installation Helper Modal -->
-<div id="driverModal" class="modal-overlay">
-    <div class="modal-card">
-        <div class="modal-header">
-            <h3><i class="fa-solid fa-wrench" style="color: #60A5FA;"></i> <span data-i18n="modal_driver_title">Install ACCU-CHEK WinUSB Driver</span></h3>
-            <button onclick="closeDriverModal()" style="background: none; border: none; color: white; font-size: 20px; cursor: pointer;">&times;</button>
-        </div>
 
-        <div class="modal-body">
-            <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 18px;" data-i18n="modal_driver_desc">
-                The <strong>Accu-Chek Active</strong> meter uses the USB Personal Healthcare Device Class <strong>(PHDC / ISO/IEEE 11073-20601)</strong>. To allow modern Windows applications to read from meter memory directly at maximum speed, Microsoft's <strong>WinUSB</strong> driver must be installed.
-            </p>
-
-            <div class="step-box">
-                <h4 data-i18n="modal_step1_title"><i class="fa-solid fa-1"></i> Step 1: Launch Driver Installer</h4>
-                <p data-i18n="modal_step1_desc">Click the button below to launch the pre-configured <strong>Zadig 2.9</strong> utility with administrator privileges.</p>
-            </div>
-
-            <div class="step-box">
-                <h4 data-i18n="modal_step2_title"><i class="fa-solid fa-2"></i> Step 2: Confirm and Click Install</h4>
-                <p data-i18n="modal_step2_desc">The utility is pre-configured to detect <code>Accu-Chek Active USB</code> and select <code>WinUSB</code>. Simply click the large <strong>Install Driver</strong> (or Replace Driver) button in the pop-up window.</p>
-            </div>
-
-            <div class="step-box">
-                <h4 data-i18n="modal_step3_title"><i class="fa-solid fa-3"></i> Step 3: Installation Complete</h4>
-                <p data-i18n="modal_step3_desc">Within seconds, driver installation will complete and the meter connection status on this page will turn green automatically!</p>
-            </div>
-
-            <div style="display: flex; gap: 12px; margin-top: 24px; justify-content: flex-end;">
-                <button class="btn btn-glass" onclick="closeDriverModal()" data-i18n="modal_btn_cancel">Cancel</button>
-                <button class="btn btn-primary" onclick="launchZadig()" id="btnLaunchZadig">
-                    <i class="fa-solid fa-bolt"></i> <span data-i18n="modal_btn_launch">Launch Zadig & Install Driver</span>
-                </button>
-            </div>
-        </div>
-    </div>
 </div>
 
 <!-- Manual Device Clock Setup Guide Modal -->
@@ -1428,27 +1527,30 @@
 <!-- ==========================================================================
      Application Logic & i18n Localization Engine
      ========================================================================== -->
+{% include "_timeline_i18n.html" %}
+{% include "_timeline_chart.html" %}
 <script>
     // -------------------------------------------------------------
-    // Comprehensive Bilingual Dictionary (Arabic & English)
+    // Dashboard translations
     // -------------------------------------------------------------
     const i18n = {
         en: {
+            page_title: "ACCU-CHEK Active | Clinical Diabetes Management Platform",
             brand_title: "<span id='brandName'>ACCU-CHEK</span> Glucose Analytics Platform",
+            brand_heading: "Glucose Analytics Platform",
             brand_sub: "Advanced Clinical USB Health System (ISO/IEEE 11073-20601 Protocol)",
             btn_target_range: "Target Range",
             btn_meter_clock: "Meter Clock",
-            btn_demo_data: "Demo Data",
             btn_export_excel: "Export Excel",
             btn_clinical_report: "Clinical Report",
             status_checking: "Checking connection...",
             status_connected: "Connected & Ready",
             status_need_driver: "Driver Required",
             status_disconnected: "Disconnected",
-            msg_connected: "Device connected successfully and WinUSB is active. Click 'Read & Sync Meter Data Now'.",
-            msg_need_driver: "Meter detected on USB, but requires the Microsoft WinUSB driver.",
-            msg_disconnected: "Please connect your ACCU-CHEK meter via micro-USB and ensure 'PC' is shown on the screen.",
-            btn_install_winusb: "Install WinUSB Driver",
+            msg_connected: "Meter connected. Click \"Read & Sync Meter Data Now\" to download readings.",
+
+            msg_disconnected: "Please connect your Accu-Chek meter via USB and ensure 'PC' or the data-transfer screen is shown.",
+
             btn_sync_now: "Read & Sync Meter Data Now",
             kpi_total_readings: "Total Logged Readings",
             kpi_mean_glucose: "Mean Blood Glucose",
@@ -1486,7 +1588,6 @@
             cat_very_high: "Severe Hyper",
             notes_meter_memory: "Stored in Meter EEPROM",
             data_source_meter: "Live device flash memory",
-            data_source_demo: "Synthetic demo dataset",
             modal_range_title: "Customize Target Glucose Range (TIR)",
             modal_range_desc: "Adjust the clinical target range recommended by your physician. All analytics, Time In Range (TIR) metrics, and classifications will update instantly:",
             preset_std_title: "Standard Consensus (ADA)",
@@ -1500,16 +1601,7 @@
             label_severe_high: "Severe Hyper Threshold",
             btn_reset_default: "Reset Default",
             btn_save_range: "Save & Apply Range",
-            modal_driver_title: "Install ACCU-CHEK Driver (WinUSB)",
-            modal_driver_desc: "The Accu-Chek Active meter uses the ISO/IEEE 11073-20601 Personal Health Device Class. To allow Windows to read flash memory directly without software lock-in, install Microsoft's certified WinUSB driver.",
-            modal_step1_title: "Step 1: Launch Driver Installer",
-            modal_step1_desc: "Click the button below to launch the pre-configured Zadig 2.9 utility with Administrator elevation.",
-            modal_step2_title: "Step 2: Confirm & Click Install",
-            modal_step2_desc: "The tool is pre-configured with Accu-Chek Active USB and WinUSB selected. Click the large 'Install Driver' (or 'Replace Driver') button.",
-            modal_step3_title: "Step 3: Ready to Read",
-            modal_step3_desc: "Within seconds, the installation completes and the connection badge turns green automatically!",
             modal_btn_cancel: "Cancel",
-            modal_btn_launch: "Launch Zadig & Install Driver",
             modal_time_title: "ACCU-CHEK Active Date & Clock Setup Guide",
             modal_time_notice: "Clinical Safety Guarantee: This software operates strictly in Read-Only mode to safeguard medical calibration. The meter clock is adjusted using the hardware buttons:",
             modal_time_s1_title: "Step 1: Enter Set-up Mode",
@@ -1519,15 +1611,136 @@
             modal_time_s3_title: "Step 3: Save & Exit",
             modal_time_s3_desc: "After setting the day, press both S and M buttons simultaneously to save and turn off.",
             modal_time_btn_done: "Got it, Done",
-            footer_text: "ACCU-CHEK Diabetes Management Platform © 2026 - Direct USB Clinical Diagnostics & Reporting."
+            footer_text: "ACCU-CHEK Diabetes Management Platform © 2026 - Direct USB Clinical Diagnostics & Reporting.",
+            sort_index_desc: "Memory Physical Index (Newest First)",
+            sort_index_asc: "Memory Physical Index (Oldest First)",
+            sort_date_desc: "Timestamp (Newest First)",
+            sort_date_asc: "Timestamp (Oldest First)",
+            sort_glucose_desc: "Glucose: High to Low",
+            sort_glucose_asc: "Glucose: Low to High",
+            target: "Target",
+            low: "Low",
+            high: "High",
+            severe_high: "Severe High",
+            target_percent: "Target > 70%",
+            range_error_number: "Please enter valid numerical values.",
+            range_error_min: "Target Min must be strictly less than Target Max!",
+            range_error_low: "Severe Hypo threshold must be below Target Min!",
+            connecting: "Connecting to meter...",
+            sync_success: "Successfully read",
+            sync_readings: "measurement(s) from",
+            notice: "Notice",
+            connection_error: "Connection error",
+            mean_glucose: "Mean Glucose (mg/dL)",
+            slot_mean: "Slot Mean (mg/dL)",
+            slots: ["Fasting / Morning", "Midday", "Afternoon", "Evening", "Night"]
+        },
+        pl: {
+            page_title: "ACCU-CHEK Active | Platforma zarządzania cukrzycą",
+            brand_heading: "Platforma analizy glikemii",
+            brand_sub: "Zaawansowany system zdrowotny USB (protokół ISO/IEEE 11073-20601)",
+            btn_target_range: "Zakres docelowy",
+            btn_meter_clock: "Zegar glukometru",
+            btn_export_excel: "Eksportuj do Excela",
+            btn_clinical_report: "Raport kliniczny",
+            status_checking: "Sprawdzanie połączenia...",
+            status_connected: "Połączono i gotowe",
+            status_need_driver: "Wymagany sterownik",
+            status_disconnected: "Rozłączono",
+            msg_connected: "Glukometr jest podłączony. Kliknij przycisk odczytu, aby pobrać wyniki.",
+            msg_disconnected: "Nie znaleziono glukometru Accu-Chek. Podłącz go przez USB i włącz ekran transferu danych.",
+            btn_sync_now: "Odczytaj i synchronizuj dane glukometru",
+            kpi_total_readings: "Liczba zapisanych pomiarów",
+            kpi_mean_glucose: "Średnie stężenie glukozy",
+            kpi_gmi_title: "Szacowane A1c (GMI)",
+            kpi_gmi_desc: "Wskaźnik kontroli glikemii",
+            kpi_cv_title: "Zmienność (CV)",
+            kpi_cv_target: "Cel kliniczny ≤ 36%",
+            kpi_cv_stable: "Stabilna glikemia (≤ 36%)",
+            kpi_cv_unstable: "Duża zmienność glikemii (> 36%)",
+            kpi_tir_title: "Czas w zakresie docelowym (TIR)",
+            kpi_hypo_title: "Epizody hipoglikemii",
+            chart_timeline_title: "Trend glikemii w czasie",
+            chart_tir_title: "Rozkład czasu w zakresie (TIR)",
+            chart_agp_title: "24-godzinny ambulatoryjny profil glikemii (AGP)",
+            chart_slots_title: "Glikemia według pory dnia i posiłków",
+            logbook_title: "Szczegółowy dziennik pomiarów",
+            sort_label: "Sortuj według:",
+            tab_all: "Wszystkie",
+            tab_hypo: "Hipoglikemia",
+            tab_in_range: "W zakresie docelowym",
+            tab_hyper: "Hiperglikemia",
+            col_index: "Nr kolejny",
+            col_datetime: "Data i godzina",
+            col_mgdl: "Glukoza (mg/dL)",
+            col_mmoll: "Glukoza (mmol/L)",
+            col_category: "Klasyfikacja kliniczna",
+            col_notes: "Uwagi z pamięci glukometru",
+            loading_logbook: "Wczytywanie dziennika pomiarów...",
+            no_records: "Nie znaleziono zapisanych pomiarów",
+            no_filtered_records: "Brak pomiarów spełniających wybrany filtr",
+            cat_very_low: "Ciężka hipoglikemia",
+            cat_low: "Hipoglikemia",
+            cat_in_range: "W zakresie docelowym",
+            cat_high: "Hiperglikemia",
+            cat_very_high: "Ciężka hiperglikemia",
+            notes_meter_memory: "Zapisano w pamięci glukometru",
+            data_source_meter: "Pamięć glukometru",
+            modal_range_title: "Dostosuj zakres docelowy glikemii (TIR)",
+            modal_range_desc: "Dostosuj zakres docelowy zalecony przez lekarza. Wszystkie statystyki, wartości TIR i klasyfikacje zostaną przeliczone:",
+            preset_std_title: "Standardowy (ADA)",
+            preset_tight_title: "Ścisły / ciąża",
+            preset_eld_title: "Osoby starsze / ryzyko hipoglikemii",
+            preset_custom_title: "Zakres własny",
+            preset_custom_desc: "Ręczne wprowadzanie progów",
+            label_target_min: "Dolna granica zakresu (mg/dL)",
+            label_target_max: "Górna granica zakresu (mg/dL)",
+            label_severe_low: "Próg ciężkiej hipoglikemii",
+            label_severe_high: "Próg ciężkiej hiperglikemii",
+            btn_reset_default: "Przywróć ustawienia",
+            btn_save_range: "Zapisz i zastosuj zakres",
+            modal_btn_cancel: "Anuluj",
+            modal_time_title: "Ustawianie daty i godziny ACCU-CHEK Active",
+            modal_time_notice: "Bezpieczeństwo kliniczne: aplikacja działa wyłącznie w trybie odczytu. Zegar glukometru ustawia się przyciskami urządzenia:",
+            modal_time_s1_title: "Krok 1: Włącz tryb ustawień",
+            modal_time_s1_desc: "Wyłącz glukometr i odłącz kabel USB. Przytrzymaj przycisk S przez ponad 2 sekundy, aż pojawi się „Set-up” i zacznie migać format czasu.",
+            modal_time_s2_title: "Krok 2: Zmień wartości przyciskami S i M",
+            modal_time_s2_desc: "• Naciśnij M, aby zwiększyć wartość.<br>• Naciśnij S, aby zapisać i przejść do następnego pola (godzina → minuta → rok → miesiąc → dzień).",
+            modal_time_s3_title: "Krok 3: Zapisz i zakończ",
+            modal_time_s3_desc: "Po ustawieniu dnia naciśnij jednocześnie przyciski S i M, aby zapisać ustawienia i wyłączyć urządzenie.",
+            modal_time_btn_done: "Rozumiem, gotowe",
+            footer_text: "Platforma zarządzania cukrzycą ACCU-CHEK © 2026 - diagnostyka i raportowanie przez USB.",
+            sort_index_desc: "Indeks pamięci (od najnowszych)",
+            sort_index_asc: "Indeks pamięci (od najstarszych)",
+            sort_date_desc: "Data i godzina (od najnowszych)",
+            sort_date_asc: "Data i godzina (od najstarszych)",
+            sort_glucose_desc: "Glukoza: od najwyższej",
+            sort_glucose_asc: "Glukoza: od najniższej",
+            target: "Zakres docelowy",
+            low: "Niski",
+            high: "Wysoki",
+            severe_high: "Bardzo wysoki",
+            target_percent: "Cel > 70%",
+            range_error_number: "Wprowadź prawidłowe wartości liczbowe.",
+            range_error_min: "Dolna granica musi być mniejsza od górnej!",
+            range_error_low: "Próg ciężkiej hipoglikemii musi być poniżej dolnej granicy!",
+            connecting: "Łączenie z glukometrem...",
+            sync_success: "Pomyślnie odczytano",
+            sync_readings: "pomiarów z urządzenia",
+            notice: "Uwaga",
+            connection_error: "Błąd połączenia",
+            mean_glucose: "Średnia glukoza (mg/dL)",
+            slot_mean: "Średnia dla pory dnia (mg/dL)",
+            slots: ["Na czczo / rano", "Południe", "Popołudnie", "Wieczór", "Noc"]
         }
     };
 
     // -------------------------------------------------------------
     // Application State & Target Range
     // -------------------------------------------------------------
-    let currentLang = 'en';
+    let currentLang = timelineLanguage;
     let rawRecords = [];
+    let dashboardAnalytics = null;
     let currentFilter = 'all';
     let sortColumn = 'index';
     let sortDirection = 'desc';
@@ -1540,6 +1753,7 @@
     let tirDonutChartInstance = null;
     let hourlyChartInstance = null;
     let slotsChartInstance = null;
+    let timelineResolution = localStorage.getItem('accu_timeline_resolution') || 'daily';
 
     // -------------------------------------------------------------
     // Language Switcher Engine
@@ -1549,10 +1763,7 @@
         localStorage.setItem('accu_lang', lang);
 
         document.documentElement.lang = lang;
-        document.documentElement.dir = (lang === 'ar') ? 'rtl' : 'ltr';
-
-        
-        
+        document.documentElement.dir = 'ltr';
 
         const dict = i18n[lang];
         document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -1571,21 +1782,21 @@
 
         checkDeviceStatus();
 
-        if (rawRecords.length > 0) {
-            renderTable(rawRecords);
+        if (dashboardAnalytics) {
+            updateKPIs(dashboardAnalytics);
+            renderCharts(rawRecords, dashboardAnalytics);
         }
+        renderTable(rawRecords);
     }
 
     function updateSortDropdownLabels() {
         const select = document.getElementById('sortOrderSelect');
         if (!select) return;
-        const isAr = currentLang === 'ar';
-        select.options[0].text = 'Memory Physical Index (Newest First)';
-        select.options[1].text = 'Memory Physical Index (Oldest First)';
-        select.options[2].text = 'Timestamp (Newest First)';
-        select.options[3].text = 'Timestamp (Oldest First)';
-        select.options[4].text = 'Glucose: High to Low';
-        select.options[5].text = 'Glucose: Low to High';
+        const dict = i18n[currentLang];
+        ['sort_index_desc', 'sort_index_asc', 'sort_date_desc', 'sort_date_asc',
+            'sort_glucose_desc', 'sort_glucose_asc'].forEach((key, index) => {
+            select.options[index].text = dict[key];
+        });
     }
 
     // -------------------------------------------------------------
@@ -1593,6 +1804,9 @@
     // -------------------------------------------------------------
     document.addEventListener("DOMContentLoaded", () => {
         setLanguage(currentLang);
+        updateTimelineLanguage();
+        const timelineSelect = document.getElementById('timelineResolutionSelect');
+        if (timelineSelect) timelineSelect.value = timelineResolution;
         updateRangeModalInputs();
         checkDeviceStatus();
         loadDashboardData();
@@ -1603,20 +1817,20 @@
     // Target Range Management
     // -------------------------------------------------------------
     function updateTargetRangeUI() {
-        const isAr = currentLang === 'ar';
+        const dict = i18n[currentLang];
         // Update KPI Card description
         const tirDesc = document.getElementById('kpiTirDesc');
         if (tirDesc) {
-            tirDesc.textContent = `${targetRange.min} - ${targetRange.max} mg/dL (Target > 70%)`;
+            tirDesc.textContent = `${targetRange.min} - ${targetRange.max} mg/dL (${dict.target_percent})`;
         }
 
         // Update Timeline Legend Text
         const legTarget = document.getElementById('legendTargetText');
         const legHigh = document.getElementById('legendHighText');
         const legLow = document.getElementById('legendLowText');
-        if (legTarget) legTarget.textContent = `Target ${targetRange.min}-${targetRange.max}`;
-        if (legHigh) legHigh.textContent = `High > ${targetRange.max}`;
-        if (legLow) legLow.textContent = `Low < ${targetRange.min}`;
+        if (legTarget) legTarget.textContent = `${dict.target} ${targetRange.min}-${targetRange.max}`;
+        if (legHigh) legHigh.textContent = `${dict.high} > ${targetRange.max}`;
+        if (legLow) legLow.textContent = `${dict.low} < ${targetRange.min}`;
 
         // Update Export CSV Link
         const exportBtn = document.getElementById('btnExportCsv');
@@ -1712,22 +1926,22 @@
 
         const errBox = document.getElementById('rangeErrorBox');
         const errText = document.getElementById('rangeErrorText');
-        const isAr = currentLang === 'ar';
+        const dict = i18n[currentLang];
 
         if (isNaN(minVal) || isNaN(maxVal) || isNaN(sevLow) || isNaN(sevHigh)) {
-            errText.textContent = 'Please enter valid numerical values.';
+            errText.textContent = dict.range_error_number;
             errBox.style.display = 'block';
             return;
         }
 
         if (minVal >= maxVal) {
-            errText.textContent = 'Target Min must be strictly less than Target Max!';
+            errText.textContent = dict.range_error_min;
             errBox.style.display = 'block';
             return;
         }
 
         if (sevLow >= minVal) {
-            errText.textContent = 'Severe Hypo threshold must be below Target Min!';
+            errText.textContent = dict.range_error_low;
             errBox.style.display = 'block';
             return;
         }
@@ -1761,30 +1975,20 @@
             const banner = document.getElementById('deviceBanner');
             const statusPill = document.getElementById('deviceStatusPill');
             const message = document.getElementById('deviceMessage');
-            const btnInstall = document.getElementById('btnInstallDriver');
             const btnSync = document.getElementById('btnSync');
 
-            if (data.connected && data.driver_installed) {
+            if (data.connected) {
                 banner.className = 'device-banner connected-ok';
                 statusPill.className = 'status-pill pill-success';
                 statusPill.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${dict.status_connected}`;
-                message.textContent = dict.msg_connected;
-                btnInstall.style.display = 'none';
+                message.textContent = data.status === 'OK' ? dict.msg_connected : (data.message || dict.msg_connected);
                 btnSync.style.display = 'inline-flex';
-                if (data.name) document.getElementById('deviceName').textContent = data.name;
-            } else if (data.connected && !data.driver_installed) {
-                banner.className = 'device-banner';
-                statusPill.className = 'status-pill pill-warning';
-                statusPill.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${dict.status_need_driver}`;
-                message.textContent = dict.msg_need_driver;
-                btnInstall.style.display = 'inline-flex';
-                btnSync.style.display = 'inline-flex';
+                if (data.display_name) document.getElementById('deviceName').textContent = data.display_name;
             } else {
                 banner.className = 'device-banner not-connected';
                 statusPill.className = 'status-pill pill-danger';
                 statusPill.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ${dict.status_disconnected}`;
-                message.textContent = dict.msg_disconnected;
-                btnInstall.style.display = 'none';
+                message.textContent = data.status === 'NOT_CONNECTED' ? dict.msg_disconnected : (data.message || dict.msg_disconnected);
                 btnSync.style.display = 'none';
             }
         } catch (err) {
@@ -1802,13 +2006,14 @@
             const data = await res.json();
 
             rawRecords = data.records || [];
+            dashboardAnalytics = data.analytics;
             
             if (data.device) {
                 if (data.device.model) document.getElementById('metaModel').textContent = `Model: ${data.device.model}`;
                 if (data.device.serial) document.getElementById('metaSerial').textContent = `SN: ${data.device.serial}`;
             }
 
-            updateKPIs(data.analytics, data.is_synthetic);
+            updateKPIs(data.analytics);
             renderCharts(rawRecords, data.analytics);
             renderTable(rawRecords);
         } catch (err) {
@@ -1820,58 +2025,40 @@
         const dict = i18n[currentLang];
         const btn = document.getElementById('btnSync');
         btn.classList.add('syncing-pulse');
-        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Connecting to meter...`;
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${dict.connecting}`;
 
         try {
             const res = await fetch('/api/sync', { method: 'POST' });
             const result = await res.json();
             btn.classList.remove('syncing-pulse');
-            btn.innerHTML = `<i class="fa-solid fa-rotate"></i> <span>${dict.btn_sync_now}</span>`;
+            const activeDict = i18n[currentLang];
+            btn.innerHTML = `<i class="fa-solid fa-rotate"></i> <span>${activeDict.btn_sync_now}</span>`;
 
             if (result.success) {
-                alert(result.message);
+                const model = result.data.device.model || 'Accu-Chek';
+                alert(`${activeDict.sync_success} ${result.data.count} ${activeDict.sync_readings} ${model}.`);
                 loadDashboardData();
             } else {
-                alert("Notice: " + result.error);
+                alert(activeDict.notice + ": " + result.error);
             }
         } catch (err) {
             btn.classList.remove('syncing-pulse');
-            btn.innerHTML = `<i class="fa-solid fa-rotate"></i> <span>${dict.btn_sync_now}</span>`;
-            alert("Connection error: " + err);
-        }
-    }
-
-    async function loadSampleData() {
-        await fetch('/api/load-sample', { method: 'POST' });
-        loadDashboardData();
-    }
-
-    async function launchZadig() {
-        const isAr = currentLang === 'ar';
-        try {
-            const res = await fetch('/api/install-driver', { method: 'POST' });
-            const data = await res.json();
-            if (data.success) {
-                alert("Zadig driver installer launched!\nPlease grant Administrator permission and click 'Install Driver' in the Zadig window.");
-                closeDriverModal();
-            } else {
-                alert("Failed to launch installer: " + data.error);
-            }
-        } catch (err) {
-            alert("Error running tool: " + err);
+            const activeDict = i18n[currentLang];
+            btn.innerHTML = `<i class="fa-solid fa-rotate"></i> <span>${activeDict.btn_sync_now}</span>`;
+            alert(activeDict.connection_error + ": " + err);
         }
     }
 
     // -------------------------------------------------------------
     // KPI UI Updates
     // -------------------------------------------------------------
-    function updateKPIs(stats, isSynthetic) {
+    function updateKPIs(stats) {
         if (!stats) return;
         const dict = i18n[currentLang];
         const isAr = currentLang === 'ar';
 
         document.getElementById('kpiCount').textContent = stats.total_count || 0;
-        document.getElementById('kpiDataSource').textContent = isSynthetic ? dict.data_source_demo : dict.data_source_meter;
+        document.getElementById('kpiDataSource').textContent = dict.data_source_meter;
         
         document.getElementById('kpiMean').innerHTML = `${stats.mean_mg_dl || 0} <span class="kpi-unit">mg/dL</span>`;
         document.getElementById('kpiMeanMmol').textContent = `${stats.mean_mmol_l || 0} mmol/L`;
@@ -1892,25 +2079,31 @@
         document.getElementById('kpiTir').innerHTML = `${tirPct} <span class="kpi-unit">%</span>`;
 
         document.getElementById('kpiHypo').textContent = stats.hypo_count || 0;
-        document.getElementById('kpiSevereHypo').textContent = `${stats.severe_hypo_count || 0} Severe Hypo (< ${targetRange.severeLow} mg/dL)`;
+        document.getElementById('kpiSevereHypo').textContent = `${stats.severe_hypo_count || 0} ${dict.cat_very_low} (< ${targetRange.severeLow} mg/dL)`;
     }
 
     // -------------------------------------------------------------
     // Interactive Charts
     // -------------------------------------------------------------
-    function renderCharts(records, stats) {
+    function changeTimelineResolution(resolution) {
+        timelineResolution = resolution;
+        localStorage.setItem('accu_timeline_resolution', resolution);
+        if (rawRecords.length > 0) renderTimeline(rawRecords);
+    }
+
+    function refreshTimelineLanguage() {
+        setLanguage(timelineLanguage);
+    }
+
+    function renderTimeline(records) {
         if (!records || records.length === 0) return;
         const isAr = currentLang === 'ar';
-        const dateLocale = 'en-US';
-
-        const sorted = [...records].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        const dateLocale = currentLang === 'pl' ? 'pl-PL' : 'en-US';
 
         // 1. Timeline Chart
-        const labels = sorted.map(r => {
-            const dt = new Date(r.timestamp);
-            return dt.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        });
-        const values = sorted.map(r => r.mg_dL);
+        const aggregated = aggregateTimeline(records, timelineResolution);
+        const labels = timelineDateLabels(aggregated, timelineResolution, dateLocale);
+        const values = aggregated.map(point => Number(point.value.toFixed(1)));
 
         const pointColors = values.map(v => {
             if (v < targetRange.severeLow) return '#DC2626';
@@ -1920,6 +2113,9 @@
             return '#B91C1C';
         });
 
+        const timestamps = aggregated.map(point => point.timestamp.getTime());
+        const trendData = timelineTrendData(values, timestamps);
+
         if (timelineChartInstance) timelineChartInstance.destroy();
         const ctxTimeline = document.getElementById('timelineChart').getContext('2d');
         timelineChartInstance = new Chart(ctxTimeline, {
@@ -1927,15 +2123,35 @@
             data: {
                 labels: labels,
                 datasets: [{
-                    label: 'Blood Glucose (mg/dL)',
+                    label: `${timelineTranslations[timelineLanguage][timelineResolution]} - ${timelineTranslations[timelineLanguage].smoothed_readouts}`,
                     data: values,
                     borderColor: '#3B82F6',
                     backgroundColor: 'rgba(59, 130, 246, 0.1)',
                     borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    tension: 0.35,
+                    fill: false
+                }, {
+                    label: timelineTranslations[timelineLanguage].readouts,
+                    data: values,
+                    borderColor: 'transparent',
+                    backgroundColor: 'transparent',
+                    borderWidth: 0,
                     pointBackgroundColor: pointColors,
-                    pointRadius: 4,
+                    pointRadius: 3.5,
                     pointHoverRadius: 7,
-                    tension: 0.25,
+                    tension: 0,
+                    showLine: false
+                }, {
+                    label: timelineTranslations[timelineLanguage].trend,
+                    data: trendData,
+                    borderColor: '#FFFFFF',
+                    backgroundColor: 'transparent',
+                    borderWidth: 5,
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    tension: 0,
                     fill: false
                 }]
             },
@@ -1965,6 +2181,12 @@
                 }
             }
         });
+    }
+
+    function renderCharts(records, stats) {
+        if (!records || records.length === 0) return;
+        renderTimeline(records);
+        const dict = i18n[currentLang];
 
         // 2. TIR Donut Chart
         const tir = stats.tir || { very_low: 0, low: 0, in_range: 0, high: 0, very_high: 0 };
@@ -1976,11 +2198,11 @@
             type: 'doughnut',
             data: {
                 labels: [
-                    `Severe Hypo (< ${targetRange.severeLow})`,
-                    `Hypo (${targetRange.severeLow}-${targetRange.min - 1})`,
-                    `In Target (${targetRange.min}-${targetRange.max})`,
-                    `High (${targetRange.max + 1}-${targetRange.severeHigh})`,
-                    `Severe High (> ${targetRange.severeHigh})`
+                    `${dict.cat_very_low} (< ${targetRange.severeLow})`,
+                    `${dict.cat_low} (${targetRange.severeLow}-${targetRange.min - 1})`,
+                    `${dict.cat_in_range} (${targetRange.min}-${targetRange.max})`,
+                    `${dict.high} (${targetRange.max + 1}-${targetRange.severeHigh})`,
+                    `${dict.severe_high} (> ${targetRange.severeHigh})`
                 ],
                 datasets: [{
                     data: [tir.very_low, tir.low, tir.in_range, tir.high, tir.very_high],
@@ -2001,23 +2223,23 @@
         const listEl = document.getElementById('tirBreakdownList');
         listEl.innerHTML = `
             <div class="tir-row">
-                <span class="tir-label"><span class="tir-dot" style="background: #10B981;"></span> In Target (${targetRange.min}-${targetRange.max})</span>
+                <span class="tir-label"><span class="tir-dot" style="background: #10B981;"></span> ${dict.cat_in_range} (${targetRange.min}-${targetRange.max})</span>
                 <span class="tir-val" style="color: #34D399;">${tirPct.in_range}% (${tir.in_range})</span>
             </div>
             <div class="tir-row">
-                <span class="tir-label"><span class="tir-dot" style="background: #F97316;"></span> Low (${targetRange.severeLow}-${targetRange.min - 1})</span>
+                <span class="tir-label"><span class="tir-dot" style="background: #F97316;"></span> ${dict.low} (${targetRange.severeLow}-${targetRange.min - 1})</span>
                 <span class="tir-val" style="color: #FDBA74;">${tirPct.low}% (${tir.low})</span>
             </div>
             <div class="tir-row">
-                <span class="tir-label"><span class="tir-dot" style="background: #DC2626;"></span> Severe Hypo (< ${targetRange.severeLow})</span>
+                <span class="tir-label"><span class="tir-dot" style="background: #DC2626;"></span> ${dict.cat_very_low} (< ${targetRange.severeLow})</span>
                 <span class="tir-val" style="color: #F87171;">${tirPct.very_low}% (${tir.very_low})</span>
             </div>
             <div class="tir-row">
-                <span class="tir-label"><span class="tir-dot" style="background: #F59E0B;"></span> High (${targetRange.max + 1}-${targetRange.severeHigh})</span>
+                <span class="tir-label"><span class="tir-dot" style="background: #F59E0B;"></span> ${dict.high} (${targetRange.max + 1}-${targetRange.severeHigh})</span>
                 <span class="tir-val" style="color: #FDE68A;">${tirPct.high}% (${tir.high})</span>
             </div>
             <div class="tir-row">
-                <span class="tir-label"><span class="tir-dot" style="background: #991B1B;"></span> Severe High (> ${targetRange.severeHigh})</span>
+                <span class="tir-label"><span class="tir-dot" style="background: #991B1B;"></span> ${dict.severe_high} (> ${targetRange.severeHigh})</span>
                 <span class="tir-val" style="color: #FCA5A5;">${tirPct.very_high}% (${tir.very_high})</span>
             </div>
         `;
@@ -2040,7 +2262,7 @@
             data: {
                 labels: hourLabels,
                 datasets: [{
-                    label: 'Mean Glucose (mg/dL)',
+                    label: dict.mean_glucose,
                     data: hourAverages,
                     backgroundColor: 'rgba(6, 182, 212, 0.4)',
                     borderColor: '#06B6D4',
@@ -2061,7 +2283,7 @@
 
         // 4. Time Slots Chart
         const slots = stats.time_slots || {};
-        const slotLabels = ['Fasting / Morning', 'Midday', 'Afternoon', 'Evening', 'Night'];
+        const slotLabels = dict.slots;
         const slotData = [
             slots.morning ? slots.morning.mean : 0,
             slots.midday ? slots.midday.mean : 0,
@@ -2077,7 +2299,7 @@
             data: {
                 labels: slotLabels,
                 datasets: [{
-                    label: 'Slot Mean (mg/dL)',
+                    label: dict.slot_mean,
                     data: slotData,
                     borderColor: '#A78BFA',
                     backgroundColor: 'rgba(167, 139, 250, 0.15)',
@@ -2172,7 +2394,7 @@
         const tbody = document.getElementById('logbookTableBody');
         const dict = i18n[currentLang];
         const isAr = currentLang === 'ar';
-        const dateLocale = 'en-US';
+        const dateLocale = currentLang === 'pl' ? 'pl-PL' : 'en-US';
 
         if (!records || records.length === 0) {
             tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 30px;">${dict.no_records}</td></tr>`;
@@ -2264,8 +2486,6 @@
     // -------------------------------------------------------------
     // Modal Helpers
     // -------------------------------------------------------------
-    function showDriverModal() { document.getElementById('driverModal').style.display = 'flex'; }
-    function closeDriverModal() { document.getElementById('driverModal').style.display = 'none'; }
     function showTimeModal() { document.getElementById('timeModal').style.display = 'flex'; }
     function closeTimeModal() { document.getElementById('timeModal').style.display = 'none'; }
 </script>

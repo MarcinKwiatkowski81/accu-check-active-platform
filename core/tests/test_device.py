@@ -1,8 +1,8 @@
-"""Testes da camada USB (:mod:`src.device`) com um aparelho falso.
+"""Tests for the USB layer (:mod:`src.device`) with a fake device.
 
-O ``FakeUsbDevice`` devolve os pacotes na ordem em que foram programados,
-o que permite testar a montagem de APDUs fragmentados em vários pacotes
-bulk de 64 bytes — exatamente o que o Accu-Chek Active faz.
+``FakeUsbDevice`` returns packets in the order they were programmed,
+allowing tests of APDU reassembly from multiple 64-byte bulk packets —
+exactly what the Accu-Chek Active does.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from src.device import Device, DeviceTimeoutError, Endpoints
 
 
 class FakeUsbDevice:
-    """Substitui um ``usb.core.Device`` nos testes."""
+    """Stand-in for ``usb.core.Device`` in tests."""
 
     def __init__(self, chunks: list[bytes]) -> None:
         self.chunks = list(chunks)
@@ -43,7 +43,7 @@ def make_device(chunks: list[bytes]) -> Device:
 
 
 class TestReadApdu:
-    """Montagem de APDUs que chegam em vários pacotes de 64 bytes."""
+    """APDU reassembly from multiple 64-byte packets."""
 
     def test_reads_a_single_chunk(self) -> None:
         dev = make_device([b"\xe2\x00\x00\x32" + b"\xaa" * 50])
@@ -52,7 +52,7 @@ class TestReadApdu:
         assert apdu[:2] == b"\xe2\x00"
 
     def test_joins_fragmented_chunks(self) -> None:
-        """O config info real tem 270 bytes e chega em 5 pacotes."""
+        """The real config info is 270 bytes and arrives in 5 packets."""
         full = b"\xe7\x00\x01\x0a" + bytes(range(256)) + b"\x0a" * 10
         assert len(full) == 270
         chunks = [full[i : i + 64] for i in range(0, len(full), 64)]
@@ -62,7 +62,7 @@ class TestReadApdu:
         assert dev.read_apdu() == full
 
     def test_stops_after_five_empty_reads(self) -> None:
-        """Uma leitura vazia no meio não pode travar o cliente."""
+        """An empty read in the middle must not stall the client."""
         dev = make_device(
             [b"\xe7\x00\x00\x10", b"", b"", b"", b"", b"", b"\x01" * 16]
         )
@@ -75,7 +75,7 @@ class TestReadApdu:
 
 
 class TestTimeout:
-    """Timeouts viram :class:`DeviceTimeoutError`, não exceção do pyusb."""
+    """Timeouts become :class:`DeviceTimeoutError`, not raw pyusb exceptions."""
 
     def test_timeout_is_translated(self) -> None:
         dev = make_device([])
@@ -83,7 +83,7 @@ class TestTimeout:
             dev.bulk_in()
 
     def test_empty_read_is_not_a_timeout(self) -> None:
-        """Um ZLP (0 bytes) é resposta válida, não expiração."""
+        """A ZLP (0 bytes) is a valid response, not a timeout."""
         dev = make_device([b""])
         assert dev.bulk_in() == b""
 

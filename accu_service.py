@@ -1,200 +1,146 @@
 """
-Accu-Chek Active USB Service & Protocol Interface for Windows
-Supports detection, WinUSB check, direct IEEE 11073-20601 read, and data management.
+Accu-Chek USB Service & Protocol Interface — Linux
+Supports Accu-Chek Active (173a:21cc) and Accu-Chek Instant (173a:21d7).
+Uses the ISO/IEEE 11073-20601 PHDC protocol engine in core/src/.
 """
 
 from __future__ import annotations
 
-import os
-import sys
-import json
-import subprocess
 import datetime
+import json
+import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-# Add core engine to sys.path so we can import protocol engine
 BASE_DIR = Path(__file__).resolve().parent
 CORE_DIR = BASE_DIR / "core"
 if str(CORE_DIR) not in sys.path:
     sys.path.insert(0, str(CORE_DIR))
 
-VID_ROCHE = 0x173A
-PID_ACTIVE = 0x21CC
+from src.device import DeviceModel, VID_ROCHE  # noqa: E402
+
+PID_ACTIVE = DeviceModel.ACTIVE.pid    # 0x21CC
+PID_INSTANT = DeviceModel.INSTANT.pid  # 0x21D7
 
 
-def check_windows_pnp_status() -> Dict[str, Any]:
+# ---------------------------------------------------------------------------
+# Device detection (Linux — no Windows registry, no Zadig)
+# ---------------------------------------------------------------------------
+
+def check_device_status() -> dict[str, Any]:
     """
-    Queries Windows Registry and libusb natively to check if Accu-Chek Active
-    is physically connected and whether WinUSB driver is ready.
+    Returns the connection status of any supported Accu-Chek meter.
+    Uses pyusb directly; no kernel driver installation required on Linux
+    once the udev rule is in place.
     """
-    import winreg
-    try:
-        import libusb_package
-        import usb.core
-        backend = libusb_package.get_libusb1_backend()
-        dev = usb.core.find(idVendor=VID_ROCHE, idProduct=PID_ACTIVE, backend=backend)
+    import usb.core
+
+    for model in DeviceModel:
+        dev = usb.core.find(idVendor=VID_ROCHE, idProduct=model.pid)
         if dev is not None:
             return {
                 "connected": True,
-                "driver_installed": True,
-                "name": "Accu-Chek Active USB",
-                "instance_id": "VID_173A&PID_21CC",
+                "model": model.name,
+                "display_name": model.display_name,
+                "vid": VID_ROCHE,
+                "pid": model.pid,
+                "bus": dev.bus,
+                "address": dev.address,
                 "status": "OK",
-                "message": "Accu-Chek device connected and WinUSB driver is ready!"
+                "message": f"{model.display_name} connected and ready.",
             }
-    except Exception:
-        pass
 
-    # Check via Windows Registry
-    try:
-        key_path = r"SYSTEM\CurrentControlSet\Enum\USB\VID_173A&PID_21CC"
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as k:
-            sub_count, _, _ = winreg.QueryInfoKey(k)
-            if sub_count == 0:
-                return {
-                    "connected": False,
-                    "driver_installed": False,
-                    "name": None,
-                    "status": "NOT_CONNECTED",
-                    "message": "Accu-Chek meter is not connected to USB port."
-                }
-            
-            instance_name = winreg.EnumKey(k, 0)
-            with winreg.OpenKey(k, instance_name) as dev_key:
-                vals = {}
-                num_vals = winreg.QueryInfoKey(dev_key)[1]
-                for i in range(num_vals):
-                    vname, vdata, _ = winreg.EnumValue(dev_key, i)
-                    vals[vname] = vdata
-
-                desc = vals.get("DeviceDesc", "Accu-Chek Active USB")
-                cfg_flags = vals.get("ConfigFlags", 0)
-                service = vals.get("Service", "")
-
-                # ConfigFlags & 0x40 means failed install (driver missing)
-                driver_missing = bool(cfg_flags & 0x40) or (not service)
-
-                if driver_missing:
-                    return {
-                        "connected": True,
-                        "driver_installed": False,
-                        "name": desc,
-                        "instance_id": instance_name,
-                        "status": "NEED_DRIVER",
-                        "message": "Device connected via USB, but requires WinUSB driver installation."
-                    }
-                else:
-                    return {
-                        "connected": True,
-                        "driver_installed": True,
-                        "name": desc,
-                        "instance_id": instance_name,
-                        "status": "OK",
-                        "service": service,
-                        "message": "Device connected and driver is installed and ready."
-                    }
-
-    except FileNotFoundError:
-        return {
-            "connected": False,
-            "driver_installed": False,
-            "name": None,
-            "status": "NOT_CONNECTED",
-            "message": "Accu-Chek meter is not connected to USB port."
-        }
-    except Exception as e:
-        return {
-            "connected": False,
-            "driver_installed": False,
-            "name": None,
-            "status": "ERROR",
-            "message": f"Error querying device status: {e}"
-        }
+    return {
+        "connected": False,
+        "model": None,
+        "display_name": None,
+        "status": "NOT_CONNECTED",
+        "message": (
+            "No Accu-Chek meter found on USB. "
+            "Connect the meter via USB and navigate to the data-transfer screen."
+        ),
+    }
 
 
-def launch_zadig_installer() -> Dict[str, Any]:
+# ---------------------------------------------------------------------------
+# Data read
+# ---------------------------------------------------------------------------
+
+def read_device_records(
+    model_name: str = "auto",
+    timeout_ms: int = 10000,
+    wait_seconds: int = 15,
+    persist_json: bool = True,
+) -> dict[str, Any]:
     """
-    Launches Zadig 2.9 with Administrator elevation to install WinUSB driver for Accu-Chek.
+    Communicate with the meter over USB using ISO/IEEE 11073-20601.
+
+    *model_name* is ``"active"``, ``"instant"``, or ``"auto"`` (default).
+    Set *persist_json* to false when the caller provides its own persistence.
     """
-    zadig_path = BASE_DIR / "zadig-2.9.exe"
-    if not zadig_path.exists():
-        return {"success": False, "error": "zadig-2.9.exe file not found."}
-        
-    ps_cmd = f'Start-Process -FilePath "{zadig_path}" -Verb RunAs'
-    try:
-        subprocess.Popen(
-            ["powershell", "-NoProfile", "-Command", ps_cmd],
-            cwd=str(BASE_DIR)
-        )
-        return {
-            "success": True,
-            "message": "Zadig driver installer launched successfully. Please confirm administrator permission and click Install Driver."
-        }
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+    from src.association import ProtocolError, associate
+    from src.device import (
+        Device,
+        DeviceNotFoundError,
+        DeviceOpenError,
+    )
+    from src.transfer import read_records, release
 
+    model: DeviceModel | None = {
+        "active": DeviceModel.ACTIVE,
+        "instant": DeviceModel.INSTANT,
+        "auto": None,
+    }.get(model_name)
 
-def read_device_records(timeout_ms: int = 10000, wait_seconds: int = 15) -> Dict[str, Any]:
-    """
-    Communicates with the Accu-Chek Active meter over USB using ISO/IEEE 11073-20601 protocol.
-    """
-    try:
-        import libusb_package
-        from src.device import Device, DeviceNotFoundError, DeviceTimeoutError
-        from src.association import associate, release
-        from src.transfer import get_device_info, read_segment_entries
-        from src.parser import parse_entries
-    except ImportError as e:
-        return {"success": False, "error": f"Failed to import protocol libraries: {e}"}
+    start = datetime.datetime.now()
 
-    start_time = datetime.datetime.now()
-    device = None
-
-    # Try opening device
     while True:
         try:
-            device = Device.open(timeout_ms=timeout_ms)
+            dev = Device.open(model=model, timeout_ms=timeout_ms)
             break
-        except DeviceNotFoundError:
-            elapsed = (datetime.datetime.now() - start_time).total_seconds()
+        except DeviceNotFoundError as exc:
+            elapsed = (datetime.datetime.now() - start).total_seconds()
             if elapsed >= wait_seconds:
                 return {
                     "success": False,
                     "error": (
-                        "Device not found over USB. "
-                        "Ensure WinUSB driver is installed and 'PC' is shown on the meter screen."
-                    )
+                        f"{exc} "
+                        "Ensure the udev rule is installed (core/udev/99-accuchek.rules) "
+                        "and the meter is showing the data-transfer screen."
+                    ),
                 }
             import time
             time.sleep(1.0)
-        except Exception as e:
-            return {"success": False, "error": f"Error opening device: {e}"}
+        except DeviceOpenError as exc:
+            return {
+                "success": False,
+                "error": (
+                    f"{exc} "
+                    "Install the udev rule or run with sudo:\n"
+                    "  sudo cp core/udev/99-accuchek.rules /etc/udev/rules.d/\n"
+                    "  sudo udevadm control --reload-rules && sudo udevadm trigger"
+                ),
+            }
+        except Exception as exc:  # noqa: BLE001
+            return {"success": False, "error": f"Error opening device: {exc}"}
 
     try:
-        with device:
-            # Phase 1: Association Handshake
-            assoc_info = associate(device)
-            
-            # Phase 2: Device Attributes (Model, Serial, Device Time)
-            dev_info = get_device_info(device)
-            
-            # Phase 3: Read measurement segments
-            raw_entries = read_segment_entries(device, dev_info.seg_instance)
-            
-            # Phase 4: Clean release
-            release(device)
+        with dev:
+            session = associate(dev)
+            try:
+                records = read_records(session)
+            finally:
+                release(session)
 
-            # Parse readings into structured records
-            records = parse_entries(raw_entries)
-            
-            data = {
+            data: dict[str, Any] = {
                 "device": {
-                    "vendor_id": VID_ROCHE,
-                    "product_id": PID_ACTIVE,
-                    "model": dev_info.model_number,
-                    "serial": dev_info.serial_number,
-                    "device_time": dev_info.device_time.isoformat() if dev_info.device_time else None
+                    "vendor_id": dev.vid,
+                    "product_id": dev.pid,
+                    "model": session.info.model,
+                    "serial": session.info.serial,
+                    "device_time": (
+                        session.info.device_time
+                    ),
                 },
                 "read_at": datetime.datetime.now().isoformat(),
                 "count": len(records),
@@ -203,34 +149,49 @@ def read_device_records(timeout_ms: int = 10000, wait_seconds: int = 15) -> Dict
                         "index": r.index,
                         "timestamp": r.timestamp.isoformat(),
                         "epoch": int(r.timestamp.timestamp()),
-                        "mg_dL": r.mg_dL,
-                        "mmol_L": round(r.mg_dL / 18.0182, 2),
-                        "status": r.status
+                        "mg_dL": r.value_mgdl,
+                        # keep both key styles for template compatibility
+                        "mg/dL": r.value_mgdl,
+                        "mmol_L": round(r.value_mmol, 3),
+                        "mmol/L": round(r.value_mmol, 3),
+                        "status": r.status,
+                        **({"out_of_range": r.out_of_range} if r.out_of_range else {}),
                     }
                     for r in records
-                ]
+                ],
             }
 
-            # Save to last_sync.json
+        if persist_json:
             save_path = BASE_DIR / "data" / "last_sync.json"
             save_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(save_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
+            save_path.write_text(
+                json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
 
-            return {
-                "success": True,
-                "data": data,
-                "message": f"Successfully read {len(records)} measurements from Accu-Chek Active meter!"
-            }
+        return {
+            "success": True,
+            "data": data,
+            "message": (
+                f"Successfully read {len(records)} measurement(s) "
+                f"from {data['device'].get('model') or 'Accu-Chek meter'}."
+            ),
+        }
 
-    except Exception as e:
-        return {"success": False, "error": f"Failed to read data from meter: {str(e)}"}
+    except ProtocolError as exc:
+        return {"success": False, "error": f"Protocol error: {exc}"}
+    except Exception as exc:  # noqa: BLE001
+        return {"success": False, "error": f"Failed to read data from meter: {exc}"}
 
 
-def apply_year_offset(records: List[Dict[str, Any]], offset_years: int) -> List[Dict[str, Any]]:
-    """
-    Adjusts record timestamps by a specified number of years (e.g. +2 years to fix 2024 -> 2026).
-    """
+# ---------------------------------------------------------------------------
+# Data helpers
+# ---------------------------------------------------------------------------
+
+def apply_year_offset(
+    records: list[dict[str, Any]], offset_years: int
+) -> list[dict[str, Any]]:
+    """Adjust record timestamps by *offset_years* years."""
     if not offset_years:
         return records
     adjusted = []
@@ -248,148 +209,126 @@ def apply_year_offset(records: List[Dict[str, Any]], offset_years: int) -> List[
                 r_copy["timestamp"] = new_dt.isoformat()
                 r_copy["epoch"] = int(new_dt.timestamp())
                 r_copy["original_timestamp"] = ts_str
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
         adjusted.append(r_copy)
     return adjusted
 
 
-def get_current_data(offset_years: int = 0) -> Dict[str, Any]:
-    """
-    Returns latest saved data or falls back to synthetic sample data,
-    with optional year offset correction.
-    """
-    data = None
+def get_current_data(offset_years: int = 0) -> dict[str, Any]:
+    """Return the latest saved data, falling back to synthetic sample data."""
+    data: dict[str, Any] | None = None
+
     last_sync = BASE_DIR / "data" / "last_sync.json"
     if last_sync.exists():
         try:
-            with open(last_sync, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                data["is_synthetic"] = False
-        except Exception:
+            data = json.loads(last_sync.read_text(encoding="utf-8"))
+            data["is_synthetic"] = False
+        except Exception:  # noqa: BLE001
             pass
-            
-    # Fallback to sample data
+
     if data is None:
         sample_path = CORE_DIR / "examples" / "data_sintetico.json"
         if sample_path.exists():
             try:
-                with open(sample_path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    for r in data.get("records", []):
-                        if "mg/dL" in r and "mg_dL" not in r:
-                            r["mg_dL"] = r["mg/dL"]
-                        if "mmol/L" in r and "mmol_L" not in r:
-                            r["mmol_L"] = r["mmol/L"]
-                    data["is_synthetic"] = True
-            except Exception:
+                data = json.loads(sample_path.read_text(encoding="utf-8"))
+                for r in data.get("records", []):
+                    # normalise key names produced by the old service
+                    if "mg/dL" in r and "mg_dL" not in r:
+                        r["mg_dL"] = r["mg/dL"]
+                    if "mmol/L" in r and "mmol_L" not in r:
+                        r["mmol_L"] = r["mmol/L"]
+                data["is_synthetic"] = True
+            except Exception:  # noqa: BLE001
                 pass
 
     if data is None:
         data = {
-            "device": {"model": "2102", "serial": "DEMO-123456"},
+            "device": {"model": "demo", "serial": "DEMO-000000"},
             "count": 0,
             "records": [],
-            "is_synthetic": True
+            "is_synthetic": True,
         }
 
-    if offset_years != 0 and "records" in data:
+    if offset_years and "records" in data:
         data["records"] = apply_year_offset(data["records"], offset_years)
         data["applied_year_offset"] = offset_years
 
     return data
 
 
+# ---------------------------------------------------------------------------
+# Clinical analytics
+# ---------------------------------------------------------------------------
+
 def compute_clinical_analytics(
-    records: List[Dict[str, Any]],
+    records: list[dict[str, Any]],
     target_min: int = 70,
     target_max: int = 180,
     severe_low: int = 54,
-    severe_high: int = 250
-) -> Dict[str, Any]:
+    severe_high: int = 250,
+) -> dict[str, Any]:
     """
-    Calculates international standard diabetes clinical indicators:
-    TIR with customizable target thresholds, GMI (estimated HbA1c), Mean, SD, CV, Hypo/Hyper counts, time of day.
+    Calculate international standard diabetes clinical indicators:
+    TIR (5-tier), GMI/eA1c, Mean, SD, CV%, hypo/hyper counts, time-of-day slots.
     """
+    empty: dict[str, Any] = {
+        "total_count": 0,
+        "mean_mg_dl": 0,
+        "mean_mmol_l": 0,
+        "gmi_percent": 0,
+        "sd": 0,
+        "cv_percent": 0,
+        "cv_target_met": True,
+        "target_range": {
+            "min": target_min,
+            "max": target_max,
+            "severe_low": severe_low,
+            "severe_high": severe_high,
+        },
+        "tir": {"very_low": 0, "low": 0, "in_range": 0, "high": 0, "very_high": 0},
+        "tir_percentages": {"very_low": 0, "low": 0, "in_range": 0, "high": 0, "very_high": 0},
+        "hypo_count": 0,
+        "severe_hypo_count": 0,
+        "hyper_count": 0,
+        "severe_hyper_count": 0,
+        "time_slots": {},
+    }
     if not records:
-        return {
-            "total_count": 0,
-            "mean_mg_dl": 0,
-            "mean_mmol_l": 0,
-            "gmi_percent": 0,
-            "sd": 0,
-            "cv_percent": 0,
-            "cv_target_met": True,
-            "target_range": {
-                "min": target_min,
-                "max": target_max,
-                "severe_low": severe_low,
-                "severe_high": severe_high
-            },
-            "tir": {"very_low": 0, "low": 0, "in_range": 0, "high": 0, "very_high": 0},
-            "tir_percentages": {"very_low": 0, "low": 0, "in_range": 0, "high": 0, "very_high": 0},
-            "hypo_count": 0,
-            "severe_hypo_count": 0,
-            "time_slots": {}
-        }
+        return empty
 
-    values = [r["mg_dL"] for r in records if "mg_dL" in r and r["mg_dL"] > 0]
+    values = [r["mg_dL"] for r in records if r.get("mg_dL", 0) > 0]
     n = len(values)
     if n == 0:
-        return compute_clinical_analytics([], target_min, target_max, severe_low, severe_high)
+        return empty
 
     mean_mg = sum(values) / n
-    mean_mmol = round(mean_mg / 18.0182, 2)
-    
-    # GMI (Estimated HbA1c) = 3.31 + (0.02392 * mean_mg_dl)
-    gmi = round(3.31 + (0.02392 * mean_mg), 1)
+    mean_mmol = round(mean_mg / 18.0, 2)
+    gmi = round(3.31 + 0.02392 * mean_mg, 1)
 
-    # Standard Deviation
     variance = sum((x - mean_mg) ** 2 for x in values) / (n - 1 if n > 1 else 1)
     sd = round(variance ** 0.5, 1)
-
-    # Coefficient of Variation (CV %) = (SD / Mean) * 100
     cv = round((sd / mean_mg) * 100, 1) if mean_mg > 0 else 0
-    cv_target_met = (cv <= 36.0) # Clinical target is <= 36%
 
-    # Time In Range (TIR) with customizable thresholds
-    very_low = sum(1 for x in values if x < severe_low)
-    low = sum(1 for x in values if severe_low <= x < target_min)
-    in_range = sum(1 for x in values if target_min <= x <= target_max)
-    high = sum(1 for x in values if target_max < x <= severe_high)
+    very_low  = sum(1 for x in values if x < severe_low)
+    low       = sum(1 for x in values if severe_low <= x < target_min)
+    in_range  = sum(1 for x in values if target_min <= x <= target_max)
+    high      = sum(1 for x in values if target_max < x <= severe_high)
     very_high = sum(1 for x in values if x > severe_high)
-    hypo_count = sum(1 for x in values if x < target_min)
 
-    tir = {
-        "very_low": very_low,
-        "low": low,
-        "in_range": in_range,
-        "high": high,
-        "very_high": very_high
+    tir = {"very_low": very_low, "low": low, "in_range": in_range,
+           "high": high, "very_high": very_high}
+    tir_pct = {k: round(v / n * 100, 1) for k, v in tir.items()}
+
+    slots: dict[str, list[float]] = {
+        "morning": [], "midday": [], "afternoon": [], "evening": [], "night": []
     }
-
-    tir_pct = {
-        "very_low": round((very_low / n) * 100, 1),
-        "low": round((low / n) * 100, 1),
-        "in_range": round((in_range / n) * 100, 1),
-        "high": round((high / n) * 100, 1),
-        "very_high": round((very_high / n) * 100, 1)
-    }
-
-    # Time slots breakdown
-    # Morning/Fasting: 06:00 - 10:00
-    # Midday: 10:00 - 14:00
-    # Afternoon: 14:00 - 18:00
-    # Evening: 18:00 - 23:00
-    # Night: 23:00 - 06:00
-    slots = {"morning": [], "midday": [], "afternoon": [], "evening": [], "night": []}
     for r in records:
         ts_str = r.get("timestamp")
         if not ts_str:
             continue
         try:
-            dt = datetime.datetime.fromisoformat(ts_str)
-            h = dt.hour
+            h = datetime.datetime.fromisoformat(ts_str).hour
             v = r["mg_dL"]
             if 6 <= h < 10:
                 slots["morning"].append(v)
@@ -401,15 +340,16 @@ def compute_clinical_analytics(
                 slots["evening"].append(v)
             else:
                 slots["night"].append(v)
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
 
-    time_slots_summary = {}
-    for slot_name, vals in slots.items():
-        time_slots_summary[slot_name] = {
+    time_slots_summary = {
+        name: {
             "count": len(vals),
-            "mean": round(sum(vals) / len(vals), 1) if vals else 0
+            "mean": round(sum(vals) / len(vals), 1) if vals else 0,
         }
+        for name, vals in slots.items()
+    }
 
     return {
         "total_count": n,
@@ -418,7 +358,7 @@ def compute_clinical_analytics(
         "gmi_percent": gmi,
         "sd": sd,
         "cv_percent": cv,
-        "cv_target_met": cv_target_met,
+        "cv_target_met": cv <= 36.0,
         "tir": tir,
         "tir_percentages": tir_pct,
         "hypo_count": very_low + low,
@@ -429,7 +369,7 @@ def compute_clinical_analytics(
             "min": target_min,
             "max": target_max,
             "severe_low": severe_low,
-            "severe_high": severe_high
+            "severe_high": severe_high,
         },
-        "time_slots": time_slots_summary
+        "time_slots": time_slots_summary,
     }

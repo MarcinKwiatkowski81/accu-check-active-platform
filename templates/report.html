@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clinical Blood Glucose Monitoring Report | ACCU-CHEK Active</title>
+    <title data-report-i18n="page_title">Clinical Blood Glucose Monitoring Report | ACCU-CHEK Active</title>
     <!-- Google Fonts: Outfit & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -54,6 +54,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
             margin-bottom: 24px;
             padding-bottom: 16px;
             border-bottom: 1px solid var(--border-color);
@@ -274,39 +276,45 @@
 <div class="report-sheet">
     <!-- Top Action Bar -->
     <div class="action-bar">
-        <a href="/" class="btn"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
-        <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> Print Clinical Report</button>
+        <a href="/" class="btn"><i class="fa-solid fa-arrow-left"></i> <span data-report-i18n="back">Back to Dashboard</span></a>
+        <label for="reportTimelineLanguage" style="font-size:12px; color:#8B949E;">Language / Język
+            <select id="reportTimelineLanguage" data-timeline-language onchange="changeTimelineLanguage(this.value)" style="background:#1F2937;color:white;border:1px solid #30363D;border-radius:6px;padding:5px 8px;font-family:inherit;font-size:12px;">
+                <option value="en">English</option>
+                <option value="pl">Polski</option>
+            </select>
+        </label>
+        <button class="btn btn-primary" onclick="window.print()"><i class="fa-solid fa-print"></i> <span data-report-i18n="print">Print Clinical Report</span></button>
     </div>
 
     <!-- Clinic Header -->
     <div class="clinic-header">
         <div class="clinic-brand">
-            <h1>ACCU-CHEK Active Clinical Monitoring Report</h1>
-            <p>Ambulatory Glycemic Profile & Consensus Time In Range (TIR)</p>
+            <h1 data-report-i18n="title">ACCU-CHEK Active Clinical Monitoring Report</h1>
+            <p data-report-i18n="subtitle">Ambulatory Glycemic Profile &amp; Consensus Time In Range (TIR)</p>
         </div>
         <div class="report-meta-box">
-            <div><strong>Report Date:</strong> <span id="repDate">--</span></div>
-            <div><strong>Protocol:</strong> ISO/IEEE 11073-20601 (USB PHDC)</div>
-            <div><strong>Device:</strong> <span id="repModel">Accu-Chek Active</span></div>
+            <div><strong data-report-i18n="report_date">Report Date:</strong> <span id="repDate">--</span></div>
+            <div><strong data-report-i18n="protocol">Protocol:</strong> ISO/IEEE 11073-20601 (USB PHDC)</div>
+            <div><strong data-report-i18n="device">Device:</strong> <span id="repModel">Accu-Chek Active</span></div>
         </div>
     </div>
 
     <!-- Patient & Device Metadata -->
     <div class="patient-card">
         <div class="patient-field">
-            <span>Patient Name:</span>
-            <strong>Self-Monitoring Record</strong>
+            <span data-report-i18n="patient">Patient Name:</span>
+            <strong data-report-i18n="self_monitoring">Self-Monitoring Record</strong>
         </div>
         <div class="patient-field">
-            <span>Meter Serial Number:</span>
+            <span data-report-i18n="serial">Meter Serial Number:</span>
             <strong id="repSerial">--</strong>
         </div>
         <div class="patient-field">
-            <span>Total Logged Tests:</span>
+            <span data-report-i18n="logged_tests">Total Logged Tests:</span>
             <strong id="repCount">--</strong>
         </div>
         <div class="patient-field">
-            <span>Clinical Target:</span>
+            <span data-report-i18n="clinical_target">Clinical Target:</span>
             <strong id="repTargetRange">70 - 180 mg/dL</strong>
         </div>
     </div>
@@ -314,75 +322,75 @@
     <!-- KPI Summary Grid -->
     <div class="kpi-summary-grid">
         <div class="kpi-box">
-            <div class="title">Total Readings</div>
+            <div class="title" data-report-i18n="total_readings">Total Readings</div>
             <div class="val" id="metCount">--</div>
-            <div class="sub">Meter Memory</div>
+            <div class="sub" data-report-i18n="meter_memory">Meter Memory</div>
         </div>
         <div class="kpi-box">
-            <div class="title">Mean Glucose</div>
+            <div class="title" data-report-i18n="mean_glucose">Mean Glucose</div>
             <div class="val" id="metMean">--</div>
             <div class="sub" id="metMeanMmol">-- mmol/L</div>
         </div>
         <div class="kpi-box">
-            <div class="title">Estimated A1c (GMI)</div>
+            <div class="title" data-report-i18n="estimated_a1c">Estimated A1c (GMI)</div>
             <div class="val" id="metGmi" style="color: #A78BFA;">--%</div>
-            <div class="sub">Glucose Mgmt Indicator</div>
+            <div class="sub" data-report-i18n="gmi_indicator">Glucose Mgmt Indicator</div>
         </div>
         <div class="kpi-box">
-            <div class="title">Variability (CV %)</div>
+            <div class="title" data-report-i18n="variability">Variability (CV %)</div>
             <div class="val" id="metCv">--%</div>
             <div class="sub" id="metCvTarget">Target ≤ 36%</div>
         </div>
         <div class="kpi-box">
-            <div class="title">Time In Range (TIR)</div>
+            <div class="title" data-report-i18n="time_in_range">Time In Range (TIR)</div>
             <div class="val" id="metTir" style="color: #34D399;">--%</div>
-            <div class="sub">Target > 70%</div>
+            <div class="sub" data-report-i18n="target_70">Target &gt; 70%</div>
         </div>
     </div>
 
     <!-- Section: TIR Breakdown -->
     <div class="section-title">
         <i class="fa-solid fa-bullseye"></i>
-        International Consensus Time In Range (TIR)
+        <span data-report-i18n="consensus_tir">International Consensus Time In Range (TIR)</span>
     </div>
     <div class="tir-report-row">
         <div>
             <table class="tir-table">
                 <thead>
                     <tr>
-                        <th>Clinical Band</th>
-                        <th>Threshold (mg/dL)</th>
-                        <th>Consensus Target</th>
-                        <th>Observed % (Count)</th>
+                        <th data-report-i18n="clinical_band">Clinical Band</th>
+                        <th data-report-i18n="threshold">Threshold (mg/dL)</th>
+                        <th data-report-i18n="consensus_target">Consensus Target</th>
+                        <th data-report-i18n="observed">Observed % (Count)</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
-                        <td style="color: #34D399; font-weight: 600;">In Target Range</td>
+                        <td style="color: #34D399; font-weight: 600;" data-report-i18n="in_target">In Target Range</td>
                         <td id="tirRowTarget">70 - 180</td>
                         <td>&gt; 70%</td>
                         <td id="tirTargetVal" style="font-weight: 700;">--</td>
                     </tr>
                     <tr>
-                        <td style="color: #FB923C; font-weight: 600;">Hypoglycemia (Low)</td>
+                        <td style="color: #FB923C; font-weight: 600;" data-report-i18n="hypo_low">Hypoglycemia (Low)</td>
                         <td id="tirRowLow">54 - 69</td>
                         <td>&lt; 4%</td>
                         <td id="tirLowVal" style="font-weight: 700;">--</td>
                     </tr>
                     <tr>
-                        <td style="color: #F87171; font-weight: 600;">Severe Hypo (Very Low)</td>
+                        <td style="color: #F87171; font-weight: 600;" data-report-i18n="severe_hypo">Severe Hypo (Very Low)</td>
                         <td id="tirRowVeryLow">&lt; 54</td>
                         <td>&lt; 1%</td>
                         <td id="tirVeryLowVal" style="font-weight: 700;">--</td>
                     </tr>
                     <tr>
-                        <td style="color: #FBBF24; font-weight: 600;">Hyperglycemia (High)</td>
+                        <td style="color: #FBBF24; font-weight: 600;" data-report-i18n="hyper_high">Hyperglycemia (High)</td>
                         <td id="tirRowHigh">181 - 250</td>
                         <td>&lt; 25%</td>
                         <td id="tirHighVal" style="font-weight: 700;">--</td>
                     </tr>
                     <tr>
-                        <td style="color: #FCA5A5; font-weight: 600;">Severe Hyper (Very High)</td>
+                        <td style="color: #FCA5A5; font-weight: 600;" data-report-i18n="severe_hyper">Severe Hyper (Very High)</td>
                         <td id="tirRowVeryHigh">&gt; 250</td>
                         <td>&lt; 5%</td>
                         <td id="tirVeryHighVal" style="font-weight: 700;">--</td>
@@ -396,9 +404,17 @@
     </div>
 
     <!-- Section: Timeline Trend -->
-    <div class="section-title">
-        <i class="fa-solid fa-chart-line"></i>
-        Longitudinal Blood Glucose Trend Timeline (mg/dL)
+    <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
+        <span><i class="fa-solid fa-chart-line"></i> <span data-report-i18n="timeline">Longitudinal Blood Glucose Trend Timeline (mg/dL)</span></span>
+        <label for="reportTimelineResolution" style="font-size:12px; color:#8B949E;"><span data-timeline-i18n="resolution">Resolution:</span>
+            <select id="reportTimelineResolution" data-timeline-resolution onchange="changeReportTimelineResolution(this.value)" aria-label="Timeline data resolution" style="background:#1F2937;color:white;border:1px solid #30363D;border-radius:6px;padding:5px 8px;font-family:inherit;font-size:12px;">
+                <option value="hourly" data-timeline-i18n="hourly">Hourly</option>
+                <option value="daily" data-timeline-i18n="daily" selected>1 Day</option>
+                <option value="3day" data-timeline-i18n="3day">3 Days</option>
+                <option value="weekly" data-timeline-i18n="weekly">Weekly</option>
+                <option value="monthly" data-timeline-i18n="monthly">Monthly</option>
+            </select>
+        </label>
     </div>
     <div class="chart-box">
         <canvas id="repTimelineChart"></canvas>
@@ -407,38 +423,121 @@
     <!-- Section: Recent Logbook -->
     <div class="section-title">
         <i class="fa-solid fa-list-check"></i>
-        Detailed Chronological Logbook
+        <span data-report-i18n="logbook">Detailed Chronological Logbook</span>
     </div>
     <div class="table-box">
         <table class="logbook">
             <thead>
                 <tr>
                     <th>#</th>
-                    <th>Date & Time</th>
-                    <th>Glucose (mg/dL)</th>
-                    <th>Glucose (mmol/L)</th>
-                    <th>Clinical Category</th>
+                    <th data-report-i18n="date_time">Date &amp; Time</th>
+                    <th data-report-i18n="glucose_mgdl">Glucose (mg/dL)</th>
+                    <th data-report-i18n="glucose_mmol">Glucose (mmol/L)</th>
+                    <th data-report-i18n="clinical_category">Clinical Category</th>
                 </tr>
             </thead>
             <tbody id="repTableBody">
-                <tr><td colspan="5" style="text-align: center; padding: 20px;">Loading readings...</td></tr>
+                <tr><td colspan="5" style="text-align: center; padding: 20px;" data-report-i18n="loading">Loading readings...</td></tr>
             </tbody>
         </table>
     </div>
 
     <!-- Doctor Notes Area -->
     <div class="notes-area">
-        <h4>Attending Physician Notes & Therapeutic Recommendations:</h4>
+        <h4 data-report-i18n="notes">Attending Physician Notes &amp; Therapeutic Recommendations:</h4>
         <p style="color: var(--text-muted); font-size: 13px;">..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................</p>
     </div>
 </div>
 
+{% include "_timeline_i18n.html" %}
+{% include "_timeline_chart.html" %}
 <script>
+    const reportTranslations = {
+        en: {
+            page_title: 'Clinical Blood Glucose Monitoring Report | ACCU-CHEK Active',
+            back: 'Back to Dashboard', print: 'Print Clinical Report',
+            title: 'ACCU-CHEK Active Clinical Monitoring Report',
+            subtitle: 'Ambulatory Glycemic Profile & Consensus Time In Range (TIR)',
+            report_date: 'Report Date:', protocol: 'Protocol:', device: 'Device:',
+            patient: 'Patient Name:', self_monitoring: 'Self-Monitoring Record',
+            serial: 'Meter Serial Number:', logged_tests: 'Total Logged Tests:', clinical_target: 'Clinical Target:',
+            total_readings: 'Total Readings', meter_memory: 'Meter Memory', mean_glucose: 'Mean Glucose',
+            estimated_a1c: 'Estimated A1c (GMI)', gmi_indicator: 'Glucose Mgmt Indicator',
+            variability: 'Variability (CV %)', time_in_range: 'Time In Range (TIR)', target_70: 'Target > 70%',
+            consensus_tir: 'International Consensus Time In Range (TIR)', clinical_band: 'Clinical Band',
+            threshold: 'Threshold (mg/dL)', consensus_target: 'Consensus Target', observed: 'Observed % (Count)',
+            in_target: 'In Target Range', hypo_low: 'Hypoglycemia (Low)', severe_hypo: 'Severe Hypo (Very Low)',
+            hyper_high: 'Hyperglycemia (High)', severe_hyper: 'Severe Hyper (Very High)',
+            timeline: 'Longitudinal Blood Glucose Trend Timeline (mg/dL)', logbook: 'Detailed Chronological Logbook',
+            date_time: 'Date & Time', glucose_mgdl: 'Glucose (mg/dL)', glucose_mmol: 'Glucose (mmol/L)',
+            clinical_category: 'Clinical Category', loading: 'Loading readings...',
+            notes: 'Attending Physician Notes & Therapeutic Recommendations:',
+            stable: 'Stable (≤ 36%)', high_variability: 'High Variability (> 36%)',
+            very_low: 'Severe Hypo', low: 'Hypo', high: 'Hyper', very_high: 'Severe Hyper'
+        },
+        pl: {
+            page_title: 'Kliniczny raport glikemii | ACCU-CHEK Active',
+            back: 'Powrót do panelu', print: 'Drukuj raport kliniczny',
+            title: 'Kliniczny raport monitorowania ACCU-CHEK Active',
+            subtitle: 'Ambulatoryjny profil glikemii i czas w zakresie docelowym (TIR)',
+            report_date: 'Data raportu:', protocol: 'Protokół:', device: 'Urządzenie:',
+            patient: 'Imię i nazwisko pacjenta:', self_monitoring: 'Zapis samokontroli',
+            serial: 'Numer seryjny glukometru:', logged_tests: 'Liczba zapisanych pomiarów:', clinical_target: 'Zakres docelowy:',
+            total_readings: 'Liczba pomiarów', meter_memory: 'Pamięć glukometru', mean_glucose: 'Średnia glukoza',
+            estimated_a1c: 'Szacowane A1c (GMI)', gmi_indicator: 'Wskaźnik kontroli glikemii',
+            variability: 'Zmienność (CV %)', time_in_range: 'Czas w zakresie (TIR)', target_70: 'Cel > 70%',
+            consensus_tir: 'Czas w zakresie docelowym według międzynarodowych zaleceń (TIR)', clinical_band: 'Zakres kliniczny',
+            threshold: 'Próg (mg/dL)', consensus_target: 'Zalecany cel', observed: 'Wynik % (liczba)',
+            in_target: 'W zakresie docelowym', hypo_low: 'Hipoglikemia (niski)', severe_hypo: 'Ciężka hipoglikemia (bardzo niski)',
+            hyper_high: 'Hiperglikemia (wysoki)', severe_hyper: 'Ciężka hiperglikemia (bardzo wysoki)',
+            timeline: 'Trend glikemii w czasie (mg/dL)', logbook: 'Szczegółowy dziennik chronologiczny',
+            date_time: 'Data i godzina', glucose_mgdl: 'Glukoza (mg/dL)', glucose_mmol: 'Glukoza (mmol/L)',
+            clinical_category: 'Klasyfikacja kliniczna', loading: 'Wczytywanie pomiarów...',
+            notes: 'Uwagi lekarza prowadzącego i zalecenia terapeutyczne:',
+            stable: 'Stabilna (≤ 36%)', high_variability: 'Duża zmienność (> 36%)',
+            very_low: 'Ciężka hipoglikemia', low: 'Hipoglikemia', high: 'Hiperglikemia', very_high: 'Ciężka hiperglikemia'
+        }
+    };
+
+    let reportTimelineResolution = localStorage.getItem('accu_timeline_resolution') || 'daily';
+    let reportData = null;
+    let reportTargetMin = 70;
+    let reportTargetMax = 180;
+    let reportTimelineChartInstance = null;
+    let reportDonutChartInstance = null;
+
+    function changeReportTimelineResolution(resolution) {
+        reportTimelineResolution = resolution;
+        localStorage.setItem('accu_timeline_resolution', resolution);
+        if (reportData) renderReport(reportData, reportTargetMin, reportTargetMax);
+    }
+
+    function refreshTimelineLanguage() {
+        updateReportLanguage();
+        if (reportData) renderReport(reportData, reportTargetMin, reportTargetMax);
+    }
+
+    function updateReportLanguage() {
+        document.documentElement.lang = timelineLanguage;
+        const dict = reportTranslations[timelineLanguage];
+        document.querySelectorAll('[data-report-i18n]').forEach(element => {
+            element.textContent = dict[element.dataset.reportI18n];
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", async () => {
         try {
             const urlParams = new URLSearchParams(window.location.search);
+            const requestedLang = urlParams.get('lang');
+            if (!localStorage.getItem('accu_timeline_language') && (requestedLang === 'pl' || requestedLang === 'en')) {
+                timelineLanguage = requestedLang;
+            }
+            updateTimelineLanguage();
+            updateReportLanguage();
             const targetMin = urlParams.get("target_min") || 70;
             const targetMax = urlParams.get("target_max") || 180;
+            const resolutionSelect = document.getElementById('reportTimelineResolution');
+            if (resolutionSelect) resolutionSelect.value = reportTimelineResolution;
             const res = await fetch(`/api/data?offset_years=0&target_min=${targetMin}&target_max=${targetMax}`);
             const data = await res.json();
             renderReport(data, targetMin, targetMax);
@@ -448,14 +547,19 @@
     });
 
     function renderReport(data, targetMin, targetMax) {
+        reportData = data;
+        reportTargetMin = targetMin;
+        reportTargetMax = targetMax;
         const dev = data.device || {};
         const stats = data.analytics || {};
         const records = data.records || [];
+        const dict = reportTranslations[timelineLanguage];
+        const locale = timelineLanguage === 'pl' ? 'pl-PL' : 'en-US';
 
         // Meta
         document.getElementById('repModel').textContent = dev.model ? `Accu-Chek Active (${dev.model})` : 'Accu-Chek Active';
         document.getElementById('repSerial').textContent = dev.serial || 'XXXXXXXXX';
-        document.getElementById('repDate').textContent = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+        document.getElementById('repDate').textContent = new Date().toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' });
         document.getElementById('repCount').textContent = records.length;
         document.getElementById('repTargetRange').textContent = `${targetMin} - ${targetMax} mg/dL`;
 
@@ -473,10 +577,10 @@
         
         const cvTarget = document.getElementById('metCvTarget');
         if (stats.cv_target_met) {
-            cvTarget.textContent = 'Stable (≤ 36%)';
+            cvTarget.textContent = dict.stable;
             cvTarget.style.color = '#34D399';
         } else {
-            cvTarget.textContent = 'High Variability (> 36%)';
+            cvTarget.textContent = dict.high_variability;
             cvTarget.style.color = '#F87171';
         }
 
@@ -492,11 +596,12 @@
         document.getElementById('tirVeryHighVal').textContent = `${tirPct.very_high || 0}% (${tir.very_high || 0})`;
 
         // Donut Chart
+        if (reportDonutChartInstance) reportDonutChartInstance.destroy();
         const ctxDonut = document.getElementById('repDonutChart').getContext('2d');
-        new Chart(ctxDonut, {
+        reportDonutChartInstance = new Chart(ctxDonut, {
             type: 'doughnut',
             data: {
-                labels: ['Severe Hypo', 'Hypo', 'In Target', 'High', 'Very High'],
+                labels: [dict.very_low, dict.low, dict.in_target, dict.high, dict.very_high],
                 datasets: [{
                     data: [tir.very_low || 0, tir.low || 0, tir.in_range || 0, tir.high || 0, tir.very_high || 0],
                     backgroundColor: ['#DC2626', '#F97316', '#10B981', '#F59E0B', '#991B1B'],
@@ -513,11 +618,9 @@
 
         // Timeline Chart
         const sorted = [...records].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-        const labels = sorted.map(r => {
-            const dt = new Date(r.timestamp);
-            return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        });
-        const values = sorted.map(r => r.mg_dL);
+        const aggregated = aggregateTimeline(records, reportTimelineResolution);
+        const labels = timelineDateLabels(aggregated, reportTimelineResolution, locale);
+        const values = aggregated.map(point => Number(point.value.toFixed(1)));
         const pointColors = values.map(v => {
             if (v < 54) return '#DC2626';
             if (v < targetMin) return '#F97316';
@@ -525,21 +628,46 @@
             if (v <= 250) return '#F59E0B';
             return '#B91C1C';
         });
+        const timestamps = aggregated.map(point => point.timestamp.getTime());
+        const trendData = timelineTrendData(values, timestamps);
 
+        if (reportTimelineChartInstance) reportTimelineChartInstance.destroy();
         const ctxTimeline = document.getElementById('repTimelineChart').getContext('2d');
-        new Chart(ctxTimeline, {
+        reportTimelineChartInstance = new Chart(ctxTimeline, {
             type: 'line',
             data: {
                 labels: labels,
                 datasets: [{
+                    label: `${timelineTranslations[timelineLanguage][reportTimelineResolution]} - ${timelineTranslations[timelineLanguage].smoothed_readouts}`,
                     data: values,
-                    borderColor: '#2563EB',
-                    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                    borderColor: '#3B82F6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    borderWidth: 2,
+                    tension: 0.35,
+                    fill: false
+                }, {
+                    label: timelineTranslations[timelineLanguage].readouts,
+                    data: values,
+                    borderColor: 'transparent',
+                    backgroundColor: 'transparent',
                     pointBackgroundColor: pointColors,
                     pointRadius: 3,
-                    borderWidth: 1.5,
-                    tension: 0.2,
-                    fill: true
+                    pointHoverRadius: 6,
+                    borderWidth: 0,
+                    tension: 0,
+                    showLine: false
+                }, {
+                    label: timelineTranslations[timelineLanguage].trend,
+                    data: trendData,
+                    borderColor: '#FFFFFF',
+                    backgroundColor: 'transparent',
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    borderWidth: 5,
+                    tension: 0,
+                    fill: false
                 }]
             },
             options: {
@@ -557,15 +685,15 @@
         const tbody = document.getElementById('repTableBody');
         tbody.innerHTML = sorted.map(r => {
             const dt = new Date(r.timestamp);
-            const dateStr = dt.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            const dateStr = dt.toLocaleDateString(locale, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
             
-            let cat = 'In Target';
+            let cat = dict.in_target;
             let color = '#10B981';
-            if (r.mg_dL < 54) { cat = 'Severe Hypo (< 54)'; color = '#EF4444'; }
-            else if (r.mg_dL < targetMin) { cat = `Hypo (< ${targetMin})`; color = '#F97316'; }
-            else if (r.mg_dL <= targetMax) { cat = 'In Target Range'; color = '#10B981'; }
-            else if (r.mg_dL <= 250) { cat = `Hyper (> ${targetMax})`; color = '#F59E0B'; }
-            else { cat = 'Severe Hyper (> 250)'; color = '#DC2626'; }
+            if (r.mg_dL < 54) { cat = `${dict.very_low} (< 54)`; color = '#EF4444'; }
+            else if (r.mg_dL < targetMin) { cat = `${dict.low} (< ${targetMin})`; color = '#F97316'; }
+            else if (r.mg_dL <= targetMax) { cat = dict.in_target; color = '#10B981'; }
+            else if (r.mg_dL <= 250) { cat = `${dict.high} (> ${targetMax})`; color = '#F59E0B'; }
+            else { cat = `${dict.very_high} (> 250)`; color = '#DC2626'; }
 
             return `
                 <tr>

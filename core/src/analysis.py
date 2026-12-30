@@ -1,25 +1,24 @@
-"""Estatísticas e métricas clínicas sobre as leituras de glicemia.
+"""Clinical statistics and metrics for glucose readings.
 
-Este módulo é **puro**: recebe leituras (ou o JSON do ``dump``) e devolve
-dataclasses com os números. Nada de I/O, nada de rede, nada de UI — o
-relatório visual vive em :mod:`src.charts` e :mod:`src.report`.
+This module is **pure**: it receives readings (or the ``dump`` JSON) and
+returns dataclasses with the computed numbers. No I/O, no network, no UI —
+the visual report lives in :mod:`src.charts` and :mod:`src.report`.
 
-⚠️ **Ressalva clínica importante.** Os dados vêm de um **glicosímetro
-(SMBG)**, não de um sensor contínuo (CGM). O *Tempo em Faixa* (TIR) foi
-definido para CGM de 24 h; aplicado a glicosímetro, ele é uma **aproximação**
-e subestima a variabilidade real. O mesmo vale para o GMI e para a
-interpretação da variabilidade. Nada aqui é diagnóstico nem orientação de
-tratamento.
+⚠️ **Important clinical caveat.** Data comes from a **glucometer (SMBG)**,
+not from a continuous glucose monitor (CGM). Time in Range (TIR) was defined
+for 24-hour CGM data; when applied to a glucometer it is an **approximation**
+that underestimates real glycaemic variability. The same applies to GMI and
+variability interpretation. Nothing here is a diagnosis or treatment advice.
 
-Referências das fórmulas (ver também ``docs/estudos.md``):
+Formula references (see also ``docs/estudos.md``):
 
-* **GMI** = ``3.31 + 0.02392 × média mg/dL``
+* **GMI** = ``3.31 + 0.02392 × mean mg/dL``
   — Bergenstal et al., *Diabetes Care* 2018;41(11):2275-2280,
   DOI `10.2337/dc18-1581`.
-* **eA1c (ADAG)** = ``(média mg/dL + 46.7) / 28.7``
+* **eA1c (ADAG)** = ``(mean mg/dL + 46.7) / 28.7``
   — Nathan et al., *Diabetes Care* 2008;31(8):1571-1580.
-* **Faixas do TIR** — Battelino et al., *Diabetes Care* 2019;42(8):1593-1603.
-* **CV** (coeficiente de variação) — instabilidade se > 36%
+* **TIR bands** — Battelino et al., *Diabetes Care* 2019;42(8):1593-1603.
+* **CV** (coefficient of variation) — high variability if > 36%
   (Danne et al., *Diabetes Care* 2017;40(6):1591-1603).
 """
 
@@ -36,22 +35,22 @@ from statistics import fmean, median, stdev
 from typing import Final
 
 # ---------------------------------------------------------------------------
-# Constantes clínicas
+# Clinical constants
 # ---------------------------------------------------------------------------
 
-#: Fator de conversão de mg/dL para mmol/L.
+#: Conversion factor from mg/dL to mmol/L.
 MGDL_PER_MMOL: Final = 18.0
 
-#: Faixas do Tempo em Faixa (Battelino 2019), em mg/dL.
+#: Time-in-Range bands (Battelino 2019), in mg/dL.
 TIR_BANDS: Final = (
-    ("very_low", "Muito baixa", 0.0, 54.0),
-    ("low", "Baixa", 54.0, 70.0),
-    ("in_range", "Em faixa", 70.0, 180.0),
-    ("high", "Alta", 180.0, 250.0),
-    ("very_high", "Muito alta", 250.0, float("inf")),
+    ("very_low", "Very Low", 0.0, 54.0),
+    ("low", "Low", 54.0, 70.0),
+    ("in_range", "In Range", 70.0, 180.0),
+    ("high", "High", 180.0, 250.0),
+    ("very_high", "Very High", 250.0, float("inf")),
 )
 
-#: Metas de TIR para um adulto com diabetes tipo 1 (insulina).
+#: TIR targets for an adult with type 1 diabetes (insulin-treated).
 TIR_TARGETS_T1D: Final = {
     "very_low": 0.04,
     "low": 0.01,
@@ -60,29 +59,29 @@ TIR_TARGETS_T1D: Final = {
     "very_high": 0.05,
 }
 
-#: Coeficiente de variação acima do qual se considera variabilidade alta.
+#: CV threshold above which glycaemic variability is considered high.
 CV_HIGH_THRESHOLD: Final = 36.0
 
-#: Janela (em horas) em que se procura a leitura pós-prandial de um dia.
+#: Hour window used to identify a postprandial reading within the same day.
 POSTPRANDIAL_WINDOW: Final = (1.5, 3.0)
 
-#: Hora-limite (inclusive) para considerar uma leitura como "de manhã".
+#: Inclusive hour limit for a reading to be classified as "morning / fasting".
 MORNING_HOUR_LIMIT: Final = 10
 
 
 def mgdl_to_mmol(value_mgdl: float) -> float:
-    """Converte mg/dL para mmol/L."""
+    """Convert mg/dL to mmol/L."""
     return value_mgdl / MGDL_PER_MMOL
 
 
 # ---------------------------------------------------------------------------
-# Modelo de dados
+# Data model
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Reading:
-    """Uma leitura de glicemia, já normalizada."""
+    """A single normalised glucose reading."""
 
     timestamp: datetime
     value_mgdl: int
@@ -90,23 +89,23 @@ class Reading:
 
     @property
     def value_mmol(self) -> float:
-        """Valor em mmol/L."""
+        """Value in mmol/L."""
         return mgdl_to_mmol(self.value_mgdl)
 
     @property
     def date(self) -> date:
-        """Dia da leitura (sem hora)."""
+        """Calendar date of the reading (no time component)."""
         return self.timestamp.date()
 
     @property
     def day_index(self) -> int:
-        """Dias desde 1 de janeiro de 1970 (para regressões)."""
+        """Days since 1 January 1970 (used in linear regressions)."""
         return (self.timestamp - datetime(1970, 1, 1)).days
 
 
 @dataclass
 class Dataset:
-    """Um conjunto de leituras, com as informações do aparelho."""
+    """A collection of readings together with meter metadata."""
 
     readings: list[Reading] = field(default_factory=list)
     device: dict = field(default_factory=dict)
@@ -114,19 +113,19 @@ class Dataset:
 
     @property
     def n(self) -> int:
-        """Número de leituras."""
+        """Number of readings."""
         return len(self.readings)
 
     @property
     def period(self) -> tuple[datetime | None, datetime | None]:
-        """Primeira e última leitura."""
+        """Timestamps of the first and last reading."""
         if not self.readings:
             return (None, None)
         return (self.readings[0].timestamp, self.readings[-1].timestamp)
 
 
 def reading_from_dict(data: dict) -> Reading:
-    """Converte um registro do JSON do ``dump`` em :class:`Reading`."""
+    """Convert a ``dump`` JSON record (dict) into a :class:`Reading`."""
     stamp = data.get("timestamp")
     when = (
         datetime.fromisoformat(stamp)
@@ -141,7 +140,7 @@ def reading_from_dict(data: dict) -> Reading:
 
 
 def dataset_from_payload(payload: dict) -> Dataset:
-    """Converte o JSON do ``dump`` (dicionário) em :class:`Dataset`."""
+    """Convert a ``dump`` JSON payload (dict) into a :class:`Dataset`."""
     records = payload.get("records", [])
     readings = sorted(
         (reading_from_dict(item) for item in records),
@@ -156,19 +155,19 @@ def dataset_from_payload(payload: dict) -> Dataset:
 
 
 def load_dataset(path: str | Path) -> Dataset:
-    """Lê o JSON do ``dump`` do disco e devolve um :class:`Dataset`."""
+    """Read the ``dump`` JSON from disk and return a :class:`Dataset`."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     return dataset_from_payload(payload)
 
 
 # ---------------------------------------------------------------------------
-# Estatísticas descritivas
+# Descriptive statistics
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Descriptive:
-    """Estatísticas descritivas de um conjunto de leituras."""
+    """Descriptive statistics for a set of readings."""
 
     n: int
     mean: float
@@ -186,17 +185,17 @@ class Descriptive:
 
     @property
     def cv_high(self) -> bool:
-        """True se a variabilidade for alta (CV > 36%)."""
+        """True when glycaemic variability is high (CV > 36%)."""
         return self.cv > CV_HIGH_THRESHOLD
 
     @property
     def high_variability(self) -> bool:
-        """Alias explícito de :attr:`cv_high`."""
+        """Explicit alias for :attr:`cv_high`."""
         return self.cv_high
 
 
 def _quantile(values: Sequence[float], fraction: float) -> float:
-    """Quantil por interpolação linear (método 7, o mesmo do numpy)."""
+    """Linear-interpolation quantile (method 7, same as NumPy)."""
     if not values:
         return float("nan")
     ordered = sorted(values)
@@ -212,9 +211,9 @@ def _quantile(values: Sequence[float], fraction: float) -> float:
 
 
 def describe(readings: Iterable[Reading]) -> Descriptive:
-    """Calcula as estatísticas descritivas.
+    """Compute descriptive statistics.
 
-    O desvio-padrão é **amostral** (n-1) quando há 2 ou mais leituras.
+    Standard deviation is **sample** (n-1) when there are two or more readings.
     """
     values = [float(r.value_mgdl) for r in readings]
     n = len(values)
@@ -246,45 +245,45 @@ def describe(readings: Iterable[Reading]) -> Descriptive:
 
 
 # ---------------------------------------------------------------------------
-# Tempo em faixa (TIR)
+# Time in Range (TIR)
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class TimeInRange:
-    """Distribuição das leituras pelas faixas do TIR."""
+    """Distribution of readings across TIR bands."""
 
     counts: dict[str, int]
     total: int
 
     def count(self, key: str) -> int:
-        """Número de leituras numa faixa."""
+        """Number of readings in a band."""
         return self.counts.get(key, 0)
 
     def percentage(self, key: str) -> float:
-        """Percentual de leituras numa faixa (0 a 100)."""
+        """Percentage of readings within a range (0 to 100)."""
         if not self.total:
             return 0.0
         return self.counts.get(key, 0) / self.total * 100.0
 
     @property
     def in_range_pct(self) -> float:
-        """Percentual dentro da faixa-alvo (70-180 mg/dL)."""
+        """Percentage within the target range (70-180 mg/dL)."""
         return self.percentage("in_range")
 
     @property
     def below_range_pct(self) -> float:
-        """Percentual abaixo de 70 mg/dL."""
+        """Percentage below 70 mg/dL."""
         return self.percentage("very_low") + self.percentage("low")
 
     @property
     def above_range_pct(self) -> float:
-        """Percentual acima de 180 mg/dL."""
+        """Percentage above 180 mg/dL."""
         return self.percentage("high") + self.percentage("very_high")
 
 
 def time_in_range(readings: Iterable[Reading]) -> TimeInRange:
-    """Classifica as leituras nas faixas do TIR."""
+    """Classify readings into TIR bands."""
     counts = {key: 0 for key, _, _, _ in TIR_BANDS}
     items = list(readings)
     for reading in items:
@@ -297,13 +296,13 @@ def time_in_range(readings: Iterable[Reading]) -> TimeInRange:
 
 
 # ---------------------------------------------------------------------------
-# Indicadores glicêmicos
+# Glycaemic indicators
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class GlycemicIndicators:
-    """GMI, eA1c e média de glicemia."""
+    """GMI, eA1c and mean glucose."""
 
     mean_mgdl: float
     gmi: float
@@ -311,17 +310,17 @@ class GlycemicIndicators:
 
     @property
     def mean_mmol(self) -> float:
-        """Média em mmol/L."""
+        """Mean glucose in mmol/L."""
         return mgdl_to_mmol(self.mean_mgdl)
 
 
 def glycemic_indicators(readings: Iterable[Reading]) -> GlycemicIndicators:
-    """Calcula GMI e eA1c (ADAG) a partir da média das leituras.
+    """Calculate GMI and eA1c (ADAG) from the mean of the readings.
 
-    O **GMI** (Glucose Management Indicator) substituiu o "eA1c" na prática
-    porque a FDA proíbe o nome "eA1c" e porque o GMI não promete igualar a
-    HbA1c de laboratório. As duas fórmulas são parecidas; a diferença está
-    na constante.
+    **GMI** (Glucose Management Indicator) replaced "eA1c" in practice
+    because the FDA prohibits the "eA1c" name and because GMI makes no
+    promise of matching a lab HbA1c. The two formulas are similar; the
+    difference is in the constant term.
     """
     values = [float(r.value_mgdl) for r in readings]
     if not values:
@@ -335,36 +334,35 @@ def glycemic_indicators(readings: Iterable[Reading]) -> GlycemicIndicators:
 
 
 # ---------------------------------------------------------------------------
-# Hipoglicemia
+# Hypoglycaemia
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Hypoglycemia:
-    """Índice de hipoglicemia."""
+    """Hypoglycaemia summary."""
 
     below_70: int
     below_54: int
     below_70_pct: float
     below_54_pct: float
     longest_run: int
-    """Maior sequência de leituras consecutivas abaixo de 70 mg/dL."""
+    """Longest consecutive run of readings below 70 mg/dL."""
     severe_events: list[Reading] = field(default_factory=list)
-    """Leituras abaixo de 54 mg/dL (eventos graves)."""
+    """Readings below 54 mg/dL (severe events)."""
 
     @property
     def has_events(self) -> bool:
-        """True se houve ao menos um evento abaixo de 70 mg/dL."""
+        """True if there was at least one reading below 70 mg/dL."""
         return self.below_70 > 0
 
 
 def hypoglycemia_index(readings: Iterable[Reading]) -> Hypoglycemia:
-    """Conta eventos de hipoglicemia e a maior sequência consecutiva.
+    """Count hypoglycaemia events and the longest consecutive run.
 
-    A sequência considera leituras **consecutivas na lista** (ordenada por
-    tempo), sem olhar para o intervalo entre elas: em glicosímetro, uma
-    sequência de medições baixas com 30 min de intervalo conta como um
-    mesmo episódio.
+    The run considers **consecutive readings in the list** (sorted by time),
+    without looking at the gap between them: on a glucometer, a sequence of
+    low readings 30 minutes apart counts as a single episode.
     """
     items = sorted(readings, key=lambda r: r.timestamp)
     total = len(items)
@@ -392,13 +390,13 @@ def hypoglycemia_index(readings: Iterable[Reading]) -> Hypoglycemia:
 
 
 # ---------------------------------------------------------------------------
-# Séries temporais
+# Time series
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class DailyPoint:
-    """Resumo de um dia de medições."""
+    """Summary of one day of readings."""
 
     day: date
     count: int
@@ -408,7 +406,7 @@ class DailyPoint:
 
 
 def daily_means(readings: Iterable[Reading]) -> list[DailyPoint]:
-    """Média, mínimo e máximo por dia, em ordem cronológica."""
+    """Daily mean, min and max in chronological order."""
     buckets: dict[date, list[float]] = {}
     for reading in readings:
         buckets.setdefault(reading.date, []).append(float(reading.value_mgdl))
@@ -427,10 +425,10 @@ def daily_means(readings: Iterable[Reading]) -> list[DailyPoint]:
 
 @dataclass(frozen=True)
 class Trend:
-    """Tendência linear das médias diárias."""
+    """Linear trend of daily means."""
 
     slope: float
-    """Variação em mg/dL por dia (positivo = glicemia subindo)."""
+    """Change in mg/dL per day (positive = glucose rising)."""
     intercept: float
     r_squared: float
     days: int
@@ -439,21 +437,49 @@ class Trend:
 
     @property
     def slope_per_month(self) -> float:
-        """Variação em mg/dL por mês (30 dias)."""
+        """Change in mg/dL per month (30 days)."""
         return self.slope * 30.0
 
     @property
     def significant(self) -> bool:
-        """True se a correlação é pelo menos moderada (r² >= 0.25)."""
+        """True when the correlation is at least moderate (r² >= 0.25)."""
         return self.r_squared >= 0.25
 
 
-def linear_trend(readings: Iterable[Reading]) -> Trend:
-    """Regressão linear das médias diárias (x = dias desde o início).
+def rolling_mean(
+    readings: Sequence[Reading],
+    window_days: float = 7.0,
+) -> list[tuple[datetime, float]]:
+    """Centred rolling mean over a ±``window_days``/2 time window.
 
-    É a mesma forma usada nos estudos de tendência de glicemia: cada ponto é
-    a média das leituras de um dia, e a reta ajustada indica a direção da
-    tendência.
+    For each reading, averages every reading whose timestamp falls within
+    ``window_days / 2`` days of it. Returns one ``(timestamp, smoothed_value)``
+    pair per reading, in chronological order.
+
+    Returns an empty list when fewer than 2 readings are present (a single
+    point is not meaningful as a trend indicator).
+    """
+    items = sorted(readings, key=lambda r: r.timestamp)
+    if len(items) < 2:
+        return []
+    half_secs = window_days * 86400.0 / 2.0
+    result: list[tuple[datetime, float]] = []
+    for reading in items:
+        t = reading.timestamp
+        window_values = [
+            float(r.value_mgdl)
+            for r in items
+            if abs((r.timestamp - t).total_seconds()) <= half_secs
+        ]
+        result.append((t, fmean(window_values)))
+    return result
+
+
+def linear_trend(readings: Iterable[Reading]) -> Trend:
+    """Linear regression of daily means (x = days since the first day).
+
+    This follows the form used in glucose trend studies: each point is the
+    daily mean and the fitted line indicates the direction of change.
     """
     points = daily_means(readings)
     if len(points) < 2:
@@ -493,7 +519,7 @@ def linear_trend(readings: Iterable[Reading]) -> Trend:
 
 @dataclass(frozen=True)
 class HourProfile:
-    """Estatísticas de uma faixa horária (ou de um dia da semana)."""
+    """Statistics for one hourly slot (or one weekday)."""
 
     label: str
     count: int
@@ -504,7 +530,7 @@ class HourProfile:
     min: float
     max: float
     slot: int | None = None
-    """Posição na grade: hora do dia (0-23) ou dia da semana (0=segunda)."""
+    """Grid position: hour of day (0-23) or weekday (0 = Monday)."""
 
 
 def hourly_profile(readings: Iterable[Reading]) -> list[HourProfile]:
@@ -534,20 +560,20 @@ def hourly_profile(readings: Iterable[Reading]) -> list[HourProfile]:
     return profiles
 
 
-#: Nomes dos dias da semana em português, segunda primeiro.
+#: Weekday names, Monday first.
 WEEKDAY_NAMES: Final = (
-    "Segunda",
-    "Terça",
-    "Quarta",
-    "Quinta",
-    "Sexta",
-    "Sábado",
-    "Domingo",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
 )
 
 
 def weekday_profile(readings: Iterable[Reading]) -> list[HourProfile]:
-    """Perfil por dia da semana (segunda primeiro)."""
+    """Profile by weekday (Monday first)."""
     buckets: dict[int, list[float]] = {i: [] for i in range(7)}
     for reading in readings:
         buckets[reading.timestamp.weekday()].append(float(reading.value_mgdl))
@@ -575,7 +601,7 @@ def weekday_profile(readings: Iterable[Reading]) -> list[HourProfile]:
 
 @dataclass(frozen=True)
 class MealContext:
-    """Leituras agrupadas por contexto de refeição (aproximado)."""
+    """Readings grouped by approximate meal context."""
 
     fasting: list[Reading]
     postprandial: list[Reading]
@@ -583,29 +609,29 @@ class MealContext:
 
     @property
     def fasting_mean(self) -> float | None:
-        """Média das leituras em jejum."""
+        """Mean of fasting readings."""
         if not self.fasting:
             return None
         return fmean(float(r.value_mgdl) for r in self.fasting)
 
     @property
     def postprandial_mean(self) -> float | None:
-        """Média das leituras pós-prandiais."""
+        """Mean of postprandial readings."""
         if not self.postprandial:
             return None
         return fmean(float(r.value_mgdl) for r in self.postprandial)
 
 
 def classify_by_meal(readings: Iterable[Reading]) -> MealContext:
-    """Separa jejum e pós-prandial **sem** marcadores de refeição.
+    """Classify readings into fasting / postprandial / other **without** meal markers.
 
-    ⚠️ Heurística, não dado real. O aparelho tem um segmento de refeições
-    (``PMSegMeal``) que ainda não é lido; enquanto isso, a classificação é:
+    ⚠️ Heuristic, not real data. The meter has a meal segment (``PMSegMeal``)
+    that is not yet read; in the meantime, the classification is:
 
-    * **jejum**: a primeira leitura do dia, feita antes das 10h;
-    * **pós-prandial**: leituras entre 1,5 h e 3 h depois dessa primeira
-      leitura do dia;
-    * as demais ficam como "outras".
+    * **fasting**: the first reading of the day, taken before 10h;
+    * **postprandial**: readings between 1.5 h and 3 h after that first
+      reading of the day;
+    * all others are "other".
     """
     items = sorted(readings, key=lambda r: r.timestamp)
     by_day: dict[date, list[Reading]] = {}
@@ -635,7 +661,7 @@ def classify_by_meal(readings: Iterable[Reading]) -> MealContext:
 
 @dataclass(frozen=True)
 class DawnEffect:
-    """Efeito "dawn phenomenon": média das leituras matinais ao longo dos dias."""
+    """Dawn-phenomenon summary: mean of early-morning readings over time."""
 
     first_half_mean: float
     second_half_mean: float
@@ -644,12 +670,12 @@ class DawnEffect:
 
 
 def dawn_effect(readings: Iterable[Reading]) -> DawnEffect:
-    """Compara a média das leituras matinais da 1ª e da 2ª metade do período.
+    """Compare early-morning means between the first and second half of the period.
 
-    O *dawn phenomenon* é o aumento da glicemia de madrugada associado à
-    liberação de hormônios contrarreguladores. Como o aparelho só tem
-    leituras pontuais, usamos as leituras feitas **de madrugada/early morning**
-    (00h-06h) e comparamos a primeira metade do período com a segunda.
+    The *dawn phenomenon* is the rise in glucose during early morning caused
+    by counter-regulatory hormones. Because the meter only has point-in-time
+    readings, we use readings taken between 00h and 06h and compare the first
+    half of the period with the second.
     """
     points = daily_means(readings)
     if len(points) < 2:
@@ -692,28 +718,28 @@ def dawn_effect(readings: Iterable[Reading]) -> DawnEffect:
 
 
 # ---------------------------------------------------------------------------
-# Monitorização
+# Monitoring frequency
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Monitoring:
-    """Como e quando o usuário mediu."""
+    """How and when the user measured."""
 
     median_interval_hours: float
-    """Intervalo mediano entre medições, em horas."""
+    """Median interval between readings, in hours."""
     measurements_per_day: float
-    """Média de medições por dia (somente dias com medição)."""
+    """Mean readings per day (only days that had at least one reading)."""
     days_with_data: int
     total_span_days: int
     coverage_pct: float
-    """Percentual dos dias do período em que houve pelo menos uma medição."""
+    """Percentage of days in the span that had at least one reading."""
     hour_histogram: dict[int, int]
     """Contagem de leituras por hora do dia."""
 
 
 def monitoring_profile(readings: Iterable[Reading]) -> Monitoring:
-    """Resume a frequência e a cobertura das medições."""
+    """Summarise reading frequency and period coverage."""
     items = sorted(readings, key=lambda r: r.timestamp)
     if not items:
         return Monitoring(0.0, 0.0, 0, 0, 0.0, {})
@@ -756,7 +782,7 @@ class HistogramBin:
 
     @property
     def label(self) -> str:
-        """Rótulo "a–b" da barra."""
+        """Label "a–b" of the histogram bar."""
         if math.isinf(self.high):
             return f"≥{self.low:.0f}"
         return f"{self.low:.0f}–{self.high:.0f}"
@@ -792,7 +818,7 @@ def histogram(readings: Iterable[Reading], bins: int = 12) -> list[HistogramBin]
 
 @dataclass
 class Analysis:
-    """Todos os resultados de uma análise, num objeto só."""
+    """All analysis results in a single object."""
 
     dataset: Dataset
     descriptive: Descriptive
@@ -807,45 +833,47 @@ class Analysis:
     dawn: DawnEffect
     monitoring: Monitoring
     histogram: list[HistogramBin]
+    #: 7-day centred rolling mean — one smoothed value per reading.
+    smooth: list[tuple[datetime, float]] = field(default_factory=list)
 
     @property
     def tir_meets_target(self) -> bool:
-        """True se o TIR cumpre a meta de >70% em faixa (aproximação SMBG)."""
+        """True when TIR meets the >70% in-range target (SMBG approximation)."""
         return self.tir.in_range_pct > TIR_TARGETS_T1D["in_range"] * 100.0
 
     @property
     def alerts(self) -> list[str]:
-        """Alertas clínicos curtos, para destaque no relatório."""
+        """Short clinical alerts for highlighting in the report."""
         messages: list[str] = []
         if self.hypoglycemia.below_54:
             messages.append(
-                f"{self.hypoglycemia.below_54} leitura(s) abaixo de 54 mg/dL "
-                "(hipoglicemia grave) — converse com o seu médico."
+                f"{self.hypoglycemia.below_54} reading(s) below 54 mg/dL "
+                "(severe hypoglycaemia) — consult your doctor."
             )
         if self.hypoglycemia.below_70:
             messages.append(
-                f"{self.hypoglycemia.below_70} leitura(s) abaixo de 70 mg/dL "
-                f"({self.hypoglycemia.below_70_pct:.1f}% do total)."
+                f"{self.hypoglycemia.below_70} reading(s) below 70 mg/dL "
+                f"({self.hypoglycemia.below_70_pct:.1f}% of total)."
             )
         if self.descriptive.cv_high:
             messages.append(
-                f"Variabilidade alta (CV {self.descriptive.cv:.1f}% > 36%)."
+                f"High variability (CV {self.descriptive.cv:.1f}% > 36%)."
             )
         if self.tir.in_range_pct < 70.0:
             messages.append(
-                f"Tempo em faixa de {self.tir.in_range_pct:.1f}% "
-                "(meta: > 70%) — estimativa a partir de glicosímetro."
+                f"Time in Range {self.tir.in_range_pct:.1f}% "
+                "(target: > 70%) — SMBG estimate."
             )
         if self.indicators.gmi >= 9.0:
             messages.append(
-                f"GMI de {self.indicators.gmi:.1f}% acima da meta de 7% "
-                "usada no ensaio STeP."
+                f"GMI {self.indicators.gmi:.1f}% above the 7% target "
+                "used in the STeP trial."
             )
         return messages
 
 
 def analyze(dataset: Dataset) -> Analysis:
-    """Roda todas as análises sobre um :class:`Dataset`."""
+    """Run all analyses on a :class:`Dataset`."""
     readings = dataset.readings
     return Analysis(
         dataset=dataset,
@@ -861,4 +889,5 @@ def analyze(dataset: Dataset) -> Analysis:
         dawn=dawn_effect(readings),
         monitoring=monitoring_profile(readings),
         histogram=histogram(readings),
+        smooth=rolling_mean(readings),
     )

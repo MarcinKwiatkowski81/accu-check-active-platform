@@ -1,10 +1,10 @@
-"""Relatório HTML autocontido.
+"""Self-contained HTML report.
 
-Gera **um único arquivo ``.html``** com todos os gráficos embutidos como SVG
-inline, sem JavaScript, sem CSS externo, sem imagens externas. Abre offline
-em qualquer navegador e pode ser enviado por e-mail.
+Generates **a single ``.html`` file** with all charts embedded as inline SVG,
+no JavaScript, no external CSS, no external images. Opens offline in any
+browser and can be sent by email.
 
-O mesmo módulo monta também o resumo textual para o terminal (``show``).
+The same module also builds the plain-text summary for the terminal (``show``).
 """
 
 from __future__ import annotations
@@ -34,21 +34,21 @@ from .charts import (
     tir_donut_svg,
 )
 
-#: Texto do aviso clínico exibido no topo e no rodapé do relatório.
+#: Clinical disclaimer shown at the top and bottom of the report.
 DISCLAIMER: Final = (
-    "Este relatório é informativo e <strong>não substitui</strong> a orientação "
-    "médica. Os dados vêm de um <strong>glicosímetro (SMBG)</strong>, não de um "
-    "sensor contínuo (CGM): o Tempo em Faixa, o GMI e a variabilidade são "
-    "<strong>aproximações</strong> e subestimam a variabilidade real."
+    "This report is informational and <strong>does not replace</strong> medical "
+    "advice. Data comes from a <strong>glucometer (SMBG)</strong>, not a "
+    "continuous sensor (CGM): Time in Range, GMI and variability are "
+    "<strong>approximations</strong> and underestimate real variability."
 )
 
-#: Referências usadas nas fórmulas e nas metas.
+#: References used in the formulas and targets.
 REFERENCES: Final = (
     ("GMI", "Bergenstal et al., Diabetes Care 2018;41(11):2275-2280"),
     ("eA1c (ADAG)", "Nathan et al., Diabetes Care 2008;31(8):1571-1580"),
-    ("Tempo em Faixa", "Battelino et al., Diabetes Care 2019;42(8):1593-1603"),
+    ("Time in Range", "Battelino et al., Diabetes Care 2019;42(8):1593-1603"),
     ("Variabilidade (CV)", "Danne et al., Diabetes Care 2017;40(6):1591-1603"),
-    ("Metas clínicas", "ADA, Standards of Care in Diabetes-2026; SBD, Ed. 2025"),
+    ("Clinical targets", "ADA, Standards of Care in Diabetes-2026"),
 )
 
 CSS: Final = """
@@ -163,12 +163,12 @@ code {
 
 
 def _esc(text: object) -> str:
-    """Escapa texto para HTML."""
+    """Escape text for HTML."""
     return html.escape(str(text))
 
 
 def _card_block(analysis: Analysis) -> str:
-    """Cartões de métricas principais."""
+    """Main metric cards."""
     parts = ['<div class="cards">']
     for card in stat_cards(analysis):
         parts.append(
@@ -183,18 +183,18 @@ def _card_block(analysis: Analysis) -> str:
 
 
 def _alerts_block(analysis: Analysis) -> str:
-    """Alertas clínicos em destaque."""
+    """Highlighted clinical alerts."""
     alerts = analysis.alerts
     if not alerts:
         return (
-            '<div class="alert ok">Nenhum alerta automático: sem hipoglicemia '
-            "grave, variabilidade dentro do alvo e TIR acima de 70%.</div>"
+            '<div class="alert ok">No automatic alerts: no severe hypoglycaemia, '
+            "variability within target and TIR above 70%.</div>"
         )
     return "".join(f'<div class="alert">{_esc(message)}</div>' for message in alerts)
 
 
 def _tir_table(tir: TimeInRange) -> str:
-    """Tabela da distribuição do Tempo em Faixa."""
+    """Time-in-Range distribution table."""
     rows = []
     for key in BAND_ORDER:
         rows.append(
@@ -206,14 +206,14 @@ def _tir_table(tir: TimeInRange) -> str:
             "</tr>"
         )
     return (
-        '<div class="panel"><h3>Tempo em Faixa (70-180 mg/dL)</h3>'
-        "<table><thead><tr><th>Faixa</th><th>Leituras</th><th>%</th></tr></thead>"
+        '<div class="panel"><h3>Time in Range (70-180 mg/dL)</h3>'
+        "<table><thead><tr><th>Band</th><th>Readings</th><th>%</th></tr></thead>"
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
 
 
 def _profile_table(title: str, profiles: Sequence, key_header: str) -> str:
-    """Tabela genérica de um perfil (por hora ou por dia da semana)."""
+    """Generic profile table (by hour or by weekday)."""
     rows = []
     for profile in profiles:
         rows.append(
@@ -228,19 +228,19 @@ def _profile_table(title: str, profiles: Sequence, key_header: str) -> str:
         )
     return (
         f'<div class="panel"><h3>{_esc(title)}</h3>'
-        f"<table><thead><tr><th>{_esc(key_header)}</th><th>n</th><th>Média</th>"
-        "<th>Mediana</th><th>Mín</th><th>Máx</th></tr></thead>"
+        f"<table><thead><tr><th>{_esc(key_header)}</th><th>n</th><th>Mean</th>"
+        "<th>Median</th><th>Min</th><th>Max</th></tr></thead>"
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
 
 
 def _hypo_table(analysis: Analysis) -> str:
-    """Tabela dos eventos de hipoglicemia."""
+    """Hypoglycaemia events table."""
     events = [r for r in analysis.dataset.readings if r.value_mgdl < 70]
     if not events:
         return (
-            '<div class="panel"><h3>Eventos de hipoglicemia</h3>'
-            "<p class=\"sub\">Nenhuma leitura abaixo de 70 mg/dL.</p></div>"
+            '<div class="panel"><h3>Hypoglycaemia events</h3>'
+            "<p class=\"sub\">No readings below 70 mg/dL.</p></div>"
         )
     rows = []
     for reading in events:
@@ -249,7 +249,7 @@ def _hypo_table(analysis: Analysis) -> str:
             flag = f' <span class="sub">({_esc(reading.out_of_range)})</span>'
         rows.append(
             "<tr>"
-            f"<td>{reading.timestamp.strftime('%d/%m/%Y %H:%M')}</td>"
+            f"<td>{reading.timestamp.strftime('%Y-%m-%d %H:%M')}</td>"
             f"<td>{reading.value_mgdl}</td>"
             f"<td>{reading.value_mmol:.1f}</td>"
             f"<td>{flag}</td>"
@@ -257,44 +257,44 @@ def _hypo_table(analysis: Analysis) -> str:
         )
     return (
         '<div class="panel"><h3>Eventos de hipoglicemia (&lt; 70 mg/dL)</h3>'
-        "<table><thead><tr><th>Data/hora</th><th>mg/dL</th><th>mmol/L</th>"
-        f"<th>Obs.</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
+        "<table><thead><tr><th>Timestamp</th><th>mg/dL</th><th>mmol/L</th>"
+        f"<th>Note</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
     )
 
 
 def _readings_table(readings: Sequence[Reading]) -> str:
-    """Tabela com todas as leituras (recolhida por padrão)."""
+    """Full readings table (collapsed by default)."""
     rows = []
     for reading in reversed(readings):
         rows.append(
             "<tr>"
-            f"<td>{reading.timestamp.strftime('%d/%m/%Y %H:%M')}</td>"
+            f"<td>{reading.timestamp.strftime('%Y-%m-%d %H:%M')}</td>"
             f"<td>{reading.value_mgdl}</td>"
             f"<td>{reading.value_mmol:.1f}</td>"
             "</tr>"
         )
     return (
-        "<details><summary>Ver todas as "
-        f"{len(readings)} leituras</summary>"
-        '<div class="panel"><table><thead><tr><th>Data/hora</th><th>mg/dL</th>'
+        "<details><summary>Show all "
+        f"{len(readings)} readings</summary>"
+        '<div class="panel"><table><thead><tr><th>Timestamp</th><th>mg/dL</th>'
         f"<th>mmol/L</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
         "</details>"
     )
 
 
 def _device_block(analysis: Analysis) -> str:
-    """Linha de metadados do aparelho e do período."""
+    """Meter and period metadata line."""
     device = analysis.dataset.device or {}
     first, last = analysis.dataset.period
-    period = "sem leituras"
+    period = "no readings"
     if first and last:
-        period = f"{first.strftime('%d/%m/%Y')} → {last.strftime('%d/%m/%Y')}"
-    parts = [f"<p class=\"sub\">Período: <strong>{_esc(period)}</strong>"]
+        period = f"{first.strftime('%Y-%m-%d')} → {last.strftime('%Y-%m-%d')}"
+    parts = [f"<p class=\"sub\">Period: <strong>{_esc(period)}</strong>"]
     for label, key in (
-        ("Aparelho", "model"),
+        ("Meter", "model"),
         ("Serial", "serial"),
         ("Firmware", "fw_revision"),
-        ("Hora do aparelho", "device_time"),
+        ("Device clock", "device_time"),
     ):
         value = device.get(key)
         if value:
@@ -304,12 +304,12 @@ def _device_block(analysis: Analysis) -> str:
 
 
 def _clock_note(analysis: Analysis) -> str:
-    """Aviso quando o relógio interno do aparelho está claramente fora da data real.
+    """Warning when the meter's internal clock is clearly wrong.
 
-    O Active armazena os horários a partir do próprio relógio, que pode estar
-    zerado (bateria removida) ou simplesmente errado. Nesses casos as
-    datas absolutas ficam suspeitas — o que **não** invalida os intervalos
-    entre medições, as taxas e os valores.
+    The Active stores timestamps from its own clock, which may be reset
+    (battery removed) or simply wrong. In such cases absolute timestamps
+    are suspect — but this does **not** invalidate the intervals between
+    readings, the rates, or the glucose values.
     """
     device_time = (analysis.dataset.device or {}).get("device_time")
     if not device_time or analysis.dataset.read_at is None:
@@ -324,24 +324,24 @@ def _clock_note(analysis: Analysis) -> str:
     days = int(drift // 86400)
     return (
         '<div class="note warn">'
-        "<strong>Relógio do aparelho dessincronizado.</strong> "
-        f"O aparelho reporta {device_time}, mas a leitura foi feita em "
+        "<strong>Meter clock out of sync.</strong> "
+        f"The meter reports {device_time}, but the sync was performed at "
         f"{analysis.dataset.read_at.strftime('%Y-%m-%d %H:%M')} "
-        f"({days} dias de diferença). As datas absolutas das medições vêm "
-        "desse relógio interno e devem ser tratadas como aproximadas; "
-        "os <em>intervalos</em>, as taxas de variação e os valores em mg/dL "
-        "não dependem dessa sincronia."
+        f"({days} day(s) apart). Absolute timestamps come from the meter's "
+        "internal clock and should be treated as approximate; "
+        "the <em>intervals</em>, rates of change and mg/dL values "
+        "do not depend on clock accuracy."
         "</div>"
     )
 
 
 # ---------------------------------------------------------------------------
-# Relatório completo
+# Full report
 # ---------------------------------------------------------------------------
 
 
-def render_html(analysis: Analysis, title: str = "Relatório de glicemia") -> str:
-    """Monta o relatório HTML completo (autocontido)."""
+def render_html(analysis: Analysis, title: str = "Glucose Report") -> str:
+    """Build the complete self-contained HTML report."""
     readings = analysis.dataset.readings
     descriptive = analysis.descriptive
     indicators = analysis.indicators
@@ -350,7 +350,7 @@ def render_html(analysis: Analysis, title: str = "Relatório de glicemia") -> st
     tir = analysis.tir
 
     charts = {
-        "serie": time_series_svg(readings),
+        "serie": time_series_svg(readings, trend=trend, smooth=analysis.smooth),
         "tir": tir_donut_svg(tir),
         "histograma": histogram_svg(analysis.histogram),
         "horas": boxplot_svg(analysis.hourly),
@@ -364,16 +364,16 @@ def render_html(analysis: Analysis, title: str = "Relatório de glicemia") -> st
         for name, ref in REFERENCES
     ]
 
-    generated = datetime.now().strftime("%d/%m/%Y às %H:%M")
+    generated = datetime.now().strftime("%Y-%m-%d %H:%M")
     period = ""
     if analysis.dataset.period[0] and analysis.dataset.period[1]:
         period = (
-            f"{analysis.dataset.period[0].strftime('%d/%m/%Y')} a "
-            f"{analysis.dataset.period[1].strftime('%d/%m/%Y')}"
+            f"{analysis.dataset.period[0].strftime('%Y-%m-%d')} to "
+            f"{analysis.dataset.period[1].strftime('%Y-%m-%d')}"
         )
 
     return f"""<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -386,79 +386,79 @@ def render_html(analysis: Analysis, title: str = "Relatório de glicemia") -> st
 <header>
   <h1>{_esc(title)}</h1>
   { _device_block(analysis) }
-  <p class="sub">Gerado em {generated}</p>
+  <p class="sub">Generated on {generated}</p>
 </header>
 
 <div class="note">{DISCLAIMER}</div>
 {_clock_note(analysis)}
 
-<h2>Resumo</h2>
+<h2>Summary</h2>
 {_card_block(analysis)}
 
-<h2>Alertas</h2>
+<h2>Alerts</h2>
 {_alerts_block(analysis)}
 
-<h2>Tempo em Faixa</h2>
+<h2>Time in Range</h2>
 <div class="grid-2">
   <div class="panel chart">{charts["tir"]}</div>
   <div>{_tir_table(tir)}</div>
 </div>
 <p class="sub">
-  Meta de referência (T1D): &gt; 70% em faixa, &lt; 4% abaixo de 70 mg/dL,
-  &lt; 1% abaixo de 54 mg/dL, &lt; 25% acima de 180 mg/dL.
-  {'Atingida' if analysis.tir_meets_target else 'Não atingida'} neste conjunto.
+  Reference target (T1D): &gt; 70% in range, &lt; 4% below 70 mg/dL,
+  &lt; 1% below 54 mg/dL, &lt; 25% above 180 mg/dL.
+  {'Met' if analysis.tir_meets_target else 'Not met'} in this dataset.
 </p>
 
-<h2>Distribuição dos valores</h2>
+<h2>Value Distribution</h2>
 <div class="panel chart">{charts["histograma"]}</div>
 
-<h2>Evolução no tempo</h2>
+<h2>Glucose Over Time</h2>
 <div class="panel chart">{charts["serie"]}</div>
 
-<h2>Média diária e tendência</h2>
+<h2>Daily Mean & Trend</h2>
 <div class="panel chart">{charts["tendencia"]}</div>
 <p class="sub">
-  Inclinação: <strong>{trend.slope:+.4f} mg/dL/dia</strong>
-  ({trend.slope_per_month:+.2f} mg/dL/mês) · r² = {trend.r_squared:.3f} ·
-  {trend.days} dia(s) com medição. A correlação é
-  {'moderada ou forte' if trend.significant else 'fraca (variação normal)'}.
+  Slope: <strong>{trend.slope:+.4f} mg/dL/day</strong>
+  ({trend.slope_per_month:+.2f} mg/dL/month) · r² = {trend.r_squared:.3f} ·
+  {trend.days} day(s) with readings. Correlation is
+  {'moderate or strong' if trend.significant else 'weak (normal variation)'}.
 </p>
 
-<h2>Perfil por hora do dia</h2>
+<h2>Hourly Profile</h2>
 <div class="panel chart">{charts["horas"]}</div>
 
-<h2>Faixa horária das medições</h2>
+<h2>Reading Time Distribution</h2>
 <div class="panel chart">{charts["faixa"]}</div>
 
-<h2>Mapa de calor (hora × dia da semana)</h2>
+<h2>Heat Map (hour × weekday)</h2>
 <div class="panel chart">{charts["mapa"]}</div>
 
-<h2>Tabelas</h2>
-{_profile_table("Por hora do dia", analysis.hourly, "Hora")}
-{_profile_table("Por dia da semana", analysis.weekday, "Dia")}
+<h2>Tables</h2>
+{_profile_table("By hour of day", analysis.hourly, "Hour")}
+{_profile_table("By weekday", analysis.weekday, "Day")}
 {_hypo_table(analysis)}
 
-<h2>Monitorização</h2>
+<h2>Monitoring</h2>
 <div class="panel">
   <table>
     <tbody>
-      <tr><td>Intervalo mediano entre medições</td>
+      <tr><td>Median interval between readings</td>
           <td>{monitoring.median_interval_hours:.1f} h</td></tr>
-      <tr><td>Medições por dia (dias com medição)</td>
+      <tr><td>Readings per day (days with data)</td>
           <td>{monitoring.measurements_per_day:.1f}</td></tr>
-      <tr><td>Dias com medição</td>
+      <tr><td>Days with readings</td>
           <td>{monitoring.days_with_data} de {monitoring.total_span_days}</td></tr>
-      <tr><td>Cobertura do período</td>
+      <tr><td>Period coverage</td>
           <td>{monitoring.coverage_pct:.1f}%</td></tr>
-      <tr><td>Desvio-padrão</td>
+      <tr><td>Standard deviation</td>
           <td>{descriptive.sd:.1f} mg/dL</td></tr>
-      <tr><td>Coeficiente de variação</td>
+      <tr><td>Coefficient of variation</td>
           <td>{descriptive.cv:.1f}%</td></tr>
       <tr><td>Quartis (Q1 / Q3)</td>
           <td>{descriptive.q1:.0f} / {descriptive.q3:.0f} mg/dL</td></tr>
       <tr><td>GMI / eA1c (ADAG)</td>
           <td>{indicators.gmi:.1f}% / {indicators.ea1c_adag:.1f}%</td></tr>
-      <tr><td>Média / mediana</td>
+      <tr><td>Mean / median</td>
           <td>{descriptive.mean:.0f} / {descriptive.median:.0f} mg/dL</td></tr>
     </tbody>
   </table>
@@ -466,7 +466,7 @@ def render_html(analysis: Analysis, title: str = "Relatório de glicemia") -> st
 
 {_readings_table(readings)}
 
-<h2>Referências</h2>
+<h2>References</h2>
 <div class="panel">
   <ul class="refs">
     {"".join(ref_items)}
@@ -476,9 +476,9 @@ def render_html(analysis: Analysis, title: str = "Relatório de glicemia") -> st
 <footer>
   <p>{DISCLAIMER}</p>
   <p>
-    Gerado pelo <code>accuchek</code> — leitura direta do glicosímetro
-    Roche Accu-Chek Active via USB (ISO/IEEE 11073-20601 / PHDC).
-    {'Período: ' + _esc(period) if period else ''}
+    Generated by <code>accuchek</code> — direct USB read from the Roche
+    Accu-Chek meter (ISO/IEEE 11073-20601 / PHDC).
+    {'Period: ' + _esc(period) if period else ''}
   </p>
 </footer>
 
@@ -491,9 +491,9 @@ def render_html(analysis: Analysis, title: str = "Relatório de glicemia") -> st
 def write_report(
     analysis: Analysis,
     path: str | Path,
-    title: str = "Relatório de glicemia",
+    title: str = "Glucose Report",
 ) -> Path:
-    """Escreve o relatório HTML em ``path`` e devolve o caminho."""
+    """Write the HTML report to ``path`` and return the path."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(render_html(analysis, title), encoding="utf-8")
@@ -501,12 +501,12 @@ def write_report(
 
 
 # ---------------------------------------------------------------------------
-# Resumo para o terminal
+# Terminal summary
 # ---------------------------------------------------------------------------
 
 
 def terminal_summary(analysis: Analysis) -> str:
-    """Resumo em texto, para o terminal (``show``)."""
+    """Plain-text summary for the terminal (``show``)."""
     descriptive = analysis.descriptive
     indicators = analysis.indicators
     monitoring = analysis.monitoring
@@ -519,54 +519,54 @@ def terminal_summary(analysis: Analysis) -> str:
     add = lines.append
 
     add("=" * 62)
-    add("  RELATÓRIO DE GLICEMIA — Roche Accu-Chek Active")
+    add("  GLUCOSE REPORT — Roche Accu-Chek")
     add("=" * 62)
 
     first, last = analysis.dataset.period
     if first and last:
         add(
-            f"  Período   : {first.strftime('%d/%m/%Y')} → "
-            f"{last.strftime('%d/%m/%Y')}  ({descriptive.n} leituras)"
+            f"  Period    : {first.strftime('%Y-%m-%d')} → "
+            f"{last.strftime('%Y-%m-%d')}  ({descriptive.n} readings)"
         )
     device = analysis.dataset.device or {}
     if device.get("model"):
         add(
-            f"  Aparelho  : {device.get('model')}"
+            f"  Meter     : {device.get('model')}"
             + (f"  serial {device['serial']}" if device.get("serial") else "")
         )
     add("")
 
-    add("  ESTATÍSTICAS")
+    add("  STATISTICS")
     add(
-        f"    média  {descriptive.mean:7.1f} mg/dL  "
+        f"    mean   {descriptive.mean:7.1f} mg/dL  "
         f"({descriptive.mean_mmol:.1f} mmol/L)"
     )
-    add(f"    mediana{descriptive.median:7.1f} mg/dL")
-    add(f"    desvio {descriptive.sd:7.1f} mg/dL   CV {descriptive.cv:.1f}%")
+    add(f"    median {descriptive.median:7.1f} mg/dL")
+    add(f"    SD     {descriptive.sd:7.1f} mg/dL   CV {descriptive.cv:.1f}%")
     add(
         f"    Q1/Q3  {descriptive.q1:.0f} / {descriptive.q3:.0f} mg/dL"
         f"   IQR {descriptive.iqr:.0f}"
     )
     add(
-        f"    mín/máx {descriptive.min:.0f} / {descriptive.max:.0f} mg/dL"
-        f"   amplitude {descriptive.amplitude:.0f}"
+        f"    min/max {descriptive.min:.0f} / {descriptive.max:.0f} mg/dL"
+        f"   range {descriptive.amplitude:.0f}"
     )
     add(f"    GMI {indicators.gmi:.2f}%   eA1c (ADAG) {indicators.ea1c_adag:.2f}%")
     add("")
 
-    add("  TEMPO EM FAIXA (70-180 mg/dL)")
+    add("  TIME IN RANGE (70-180 mg/dL)")
     for key in BAND_ORDER:
         add(
             f"    {BAND_LABELS[key]:<12} {tir.count(key):>4}  "
             f"{tir.percentage(key):>5.1f}%"
         )
     add(
-        f"    meta (> 70% em faixa): "
-        f"{'ATINGIDA' if analysis.tir_meets_target else 'não atingida'}"
+        f"    target (> 70% in range): "
+        f"{'MET' if analysis.tir_meets_target else 'not met'}"
     )
     add("")
 
-    add("  HIPOGLICEMIA")
+    add("  HYPOGLYCAEMIA")
     add(
         f"    < 70 mg/dL: {analysis.hypoglycemia.below_70} "
         f"({analysis.hypoglycemia.below_70_pct:.1f}%)"
@@ -575,32 +575,32 @@ def terminal_summary(analysis: Analysis) -> str:
         f"    < 54 mg/dL: {analysis.hypoglycemia.below_54} "
         f"({analysis.hypoglycemia.below_54_pct:.1f}%)"
     )
-    add(f"    maior sequência consecutiva: {analysis.hypoglycemia.longest_run}")
+    add(f"    longest consecutive run: {analysis.hypoglycemia.longest_run}")
     add("")
 
-    add("  MONITORIZAÇÃO")
-    add(f"    intervalo mediano      {monitoring.median_interval_hours:.1f} h")
-    add(f"    medições por dia       {monitoring.measurements_per_day:.1f}")
+    add("  MONITORING")
+    add(f"    median interval        {monitoring.median_interval_hours:.1f} h")
+    add(f"    readings per day       {monitoring.measurements_per_day:.1f}")
     add(
-        f"    cobertura do período   {monitoring.days_with_data}/"
-        f"{monitoring.total_span_days} dias"
+        f"    period coverage        {monitoring.days_with_data}/"
+        f"{monitoring.total_span_days} days"
         f" ({monitoring.coverage_pct:.1f}%)"
     )
     add("")
 
-    add("  CONTEXTO (aproximado, sem marcadores de refeição)")
+    add("  CONTEXT (approximate, no meal markers)")
     if meals.fasting_mean is not None:
         add(
-            f"    jejum (1ª do dia, < 10h)  {meals.fasting_mean:7.1f} mg/dL"
+            f"    fasting (1st of day, <10h) {meals.fasting_mean:7.1f} mg/dL"
             f"  (n={len(meals.fasting)})"
         )
     if meals.postprandial_mean is not None:
         add(
-            f"    pós-prandial (+1,5 a +3h) {meals.postprandial_mean:7.1f} mg/dL"
+            f"    postprandial (+1.5 to +3h) {meals.postprandial_mean:7.1f} mg/dL"
             f"  (n={len(meals.postprandial)})"
         )
-    add(f"    demais leituras          {len(meals.other)}")  # noqa: E501
-    if dawn.first_half_mean == dawn.first_half_mean:  # não-NaN
+    add(f"    other readings           {len(meals.other)}")  # noqa: E501
+    if dawn.first_half_mean == dawn.first_half_mean:  # not NaN
         add(
             f"    madrugada (0-6h) 1ª metade {dawn.first_half_mean:.1f} → "
             f"2ª metade {dawn.second_half_mean:.1f} mg/dL "
@@ -608,22 +608,22 @@ def terminal_summary(analysis: Analysis) -> str:
         )
     add("")
 
-    add("  TENDÊNCIA")
+    add("  TREND")
     add(
-        f"    {trend.slope:+.4f} mg/dL/dia ({trend.slope_per_month:+.2f} mg/dL/mês)"
-        f"   r² = {trend.r_squared:.3f}   ({trend.days} dias)"
+        f"    {trend.slope:+.4f} mg/dL/day ({trend.slope_per_month:+.2f} mg/dL/month)"
+        f"   r² = {trend.r_squared:.3f}   ({trend.days} days)"
     )
     add("")
 
     if analysis.alerts:
-        add("  ALERTAS")
+        add("  ALERTS")
         for message in analysis.alerts:
             add(f"    ! {message}")
         add("")
 
     add("-" * 62)
-    add("  Aviso: dados de glicosímetro (SMBG), não de CGM. TIR, GMI e")
-    add("  variabilidade são aproximações. Não é diagnóstico.")
+    add("  Note: glucometer (SMBG) data, not CGM. TIR, GMI and")
+    add("  variability are approximations. Not a diagnosis.")
     add("-" * 62)
 
     return "\n".join(lines)

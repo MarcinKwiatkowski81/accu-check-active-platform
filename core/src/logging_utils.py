@@ -1,10 +1,10 @@
-"""Utilidades de log: configuração do ``logging`` e hexdump de buffers.
+"""Logging utilities: ``logging`` setup and buffer hexdump.
 
-Formato de log do projeto (fixo, para facilitate o parsing das capturas)::
+Project log format (fixed, to allow easy capture parsing)::
 
     [2026-10-21 11:20:33.123] INFO  src.device: OUT 000000  45 30 00 02 ...
 
-O hexdump tem 16 bytes por linha, offset à esquerda e ASCII à direita.
+Hexdump uses 16 bytes per line, offset on the left and ASCII on the right.
 """
 
 from __future__ import annotations
@@ -20,28 +20,27 @@ _BYTES_PER_LINE: Final = 16
 
 
 def setup_logging(verbose: bool = False) -> None:
-    """Configura o ``logging`` raiz do projeto.
+    """Configure the root ``logging`` for the project.
 
-    ``verbose=True`` sobe para ``DEBUG``; o padrão é ``INFO``.
+    ``verbose=True`` raises the level to ``DEBUG``; default is ``INFO``.
     """
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
         format=LOG_FORMAT,
         datefmt=LOG_DATEFMT,
     )
-    # pyusb é falante demais em DEBUG.
+    # pyusb is too verbose at DEBUG level.
     logging.getLogger("usb.core").setLevel(logging.INFO)
 
 
 def hexdump(data: bytes, base_offset: int = 0, show_ascii: bool = True) -> str:
-    """Devolve o hexdump multi-linha de ``data``.
+    """Return a multi-line hexdump of ``data``.
 
-    Cada linha tem o offset (8 dígitos hex), os bytes em hexadecimal
-    separados por espaço e, à direita, a representação ASCII (``.`` para
-    bytes não imprimíveis).
+    Each line has the offset (8 hex digits), bytes in hex separated by spaces,
+    and the ASCII representation on the right (``.`` for non-printable bytes).
     """
     if not data:
-        return "<vazio>"
+        return "<empty>"
 
     lines: list[str] = []
     for start in range(0, len(data), _BYTES_PER_LINE):
@@ -63,9 +62,9 @@ def log_hex(
     label: str = "",
     base_offset: int = 0,
 ) -> None:
-    """Loga um buffer como hexdump, prefixado com direção e timestamp.
+    """Log a buffer as a hexdump, prefixed with direction and timestamp.
 
-    ``direction`` deve ser ``"OUT"`` (enviado) ou ``"IN"`` (recebido).
+    ``direction`` should be ``"OUT"`` (sent) or ``"IN"`` (received).
     """
     stamp = time.monotonic()
     prefix = f"{direction} {label}".rstrip()
@@ -78,7 +77,7 @@ def log_apdu(
     data: bytes,
     label: str = "",
 ) -> None:
-    """Loga um APDU identificando o tipo pelo cabeçalho, se reconhecível."""
+    """Log an APDU, identifying its type from the header when possible."""
     from . import phdc
 
     try:

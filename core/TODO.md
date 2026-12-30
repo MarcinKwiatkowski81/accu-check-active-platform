@@ -4,6 +4,10 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` feito · `[!]` bloqueado
 
 ---
 
+## Manutenção
+
+- [x] Remover definição duplicada de média móvel e manter a verificação de lint.
+
 ## Fase 0 — Fundação do repositório
 
 - [x] Renomear documentos para nomes autoexplicativos

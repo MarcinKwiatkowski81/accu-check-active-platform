@@ -1,11 +1,11 @@
-"""Teste do fluxo completo (associação + leitura) com um aparelho simulado.
+"""Full flow test (association + read) with a simulated meter.
 
-O ``FakeDevice`` devolve exatamente as respostas que o ``emogenet/accuchek``
-observa num aparelho Roche real, e confere que **cada APDU que o cliente
-envia** é byte a byte igual à da referência.
+``FakeDevice`` returns exactly the responses that ``emogenet/accuchek``
+observes on a real Roche meter, and verifies that **every APDU the client
+sends** is byte-for-byte identical to the reference.
 
-É este teste que garante que o invoke-id, os comprimentos e os ACKs estão
-certos — sem precisar do aparelho na mesa.
+This test guarantees that invoke-ids, lengths and ACKs are correct —
+without needing the physical meter on the desk.
 """
 
 from __future__ import annotations
@@ -21,18 +21,18 @@ from src.transfer import read_records, release
 
 
 def _u0_bytes(data: bytes) -> bytes:
-    """Empacota um buffer APDU genérico (sem significado semântico)."""
+    """Wrap a generic APDU buffer (no semantic meaning)."""
     return data
 
 
 class FakeDevice:
-    """Aparelho Roche simulado, com as respostas da referência.
+    """Simulated Roche meter with reference responses.
 
-    Cada resposta é um buffer APDU completo. O ``calls`` guarda tudo que o
-    cliente enviou, para conferência.
+    Each response is a complete APDU buffer. ``calls`` records everything
+    the client sent, for verification.
 
-    Uma resposta ``b""`` representa um ZLP (leitura vazia) e um
-    :class:`DeviceTimeoutError` representa um timeout de leitura.
+    A response of ``b""`` represents a ZLP (empty read) and a
+    :class:`DeviceTimeoutError` represents a read timeout.
     """
 
     def __init__(self, responses: list[bytes]) -> None:
@@ -53,14 +53,14 @@ class FakeDevice:
 
     def bulk_in(self, size: int = 64) -> bytes:
         if not self._responses:
-            raise AssertionError("aparelho não tem mais respostas para enviar")
+            raise AssertionError("meter has no more responses to send")
         response = self._responses.pop(0)
         if isinstance(response, type) and issubclass(response, Exception):
             raise response("timeout simulado")
         return response
 
     def read_apdu(self) -> bytes:
-        """O fake já devolve APDUs inteiros; não há fragmentação aqui."""
+        """The fake returns whole APDUs; no fragmentation here."""
         return self.bulk_in()
 
     def close(self) -> None:
@@ -74,16 +74,16 @@ class FakeDevice:
 
 
 def make_config_info(invoke_id: int = 1, num_segments: int = 1) -> bytes:
-    """Monta um "config info" com um objeto PM-Store e o atributo NUM_SEG."""
+    """Build a config info with one PM-Store object and the NUM_SEG attribute."""
     buf = bytearray(64)
     buf[0:2] = (0xE700).to_bytes(2, "big")
-    buf[24:26] = (1).to_bytes(2, "big")  # nº de objetos (offset 24)
-    buf[26:28] = (0).to_bytes(2, "big")  # campo "length" (offset 26)
+    buf[24:26] = (1).to_bytes(2, "big")  # object count (offset 24)
+    buf[26:28] = (0).to_bytes(2, "big")  # "length" field (offset 26)
     offset = 28
     buf[offset : offset + 2] = (phdc.MDC_MOC_VMO_PMSTORE).to_bytes(2, "big")
-    buf[offset + 2 : offset + 4] = (2).to_bytes(2, "big")  # handle
-    buf[offset + 4 : offset + 6] = (1).to_bytes(2, "big")  # nº de atributos
-    buf[offset + 6 : offset + 8] = (6).to_bytes(2, "big")  # tamanho do objeto
+    buf[offset + 2 : offset + 4] = (2).to_bytes(2, "big")  # object handle
+    buf[offset + 4 : offset + 6] = (1).to_bytes(2, "big")  # attribute count
+    buf[offset + 6 : offset + 8] = (6).to_bytes(2, "big")  # object size
     attr = offset + 8
     buf[attr : attr + 2] = (phdc.MDC_ATTR_NUM_SEG).to_bytes(2, "big")
     buf[attr + 2 : attr + 4] = (2).to_bytes(2, "big")
@@ -94,10 +94,10 @@ def make_config_info(invoke_id: int = 1, num_segments: int = 1) -> bytes:
 
 
 def make_mds_response(invoke_id: int = 2) -> bytes:
-    """Monta uma resposta do MDS (data-choice 02 03) com o modelo do aparelho.
+    """Build an MDS response (data-choice 02 03) with the meter model.
 
-    O layout é o medido no aparelho real: a lista de atributos começa no
-    offset 18, e cada atributo é ``[class(2)][tamanho(2)][valor]``.
+    Layout is as measured on the real meter: attribute list starts at
+    offset 18, each attribute is ``[class(2)][size(2)][value]``.
     """
     model = b"\x00\x06Roche\x00\x00\x042102"  # duas cadeias MDER
     attributes = (
@@ -113,7 +113,7 @@ def make_mds_response(invoke_id: int = 2) -> bytes:
     buf[8:10] = phdc.DATA_ADPU_RESPONSE_GET.to_bytes(2, "big")
     buf[10:12] = (len(buf) - 12).to_bytes(2, "big")
     buf[12:14] = (0).to_bytes(2, "big")  # handle 0
-    buf[14:16] = (1).to_bytes(2, "big")  # nº de atributos
+    buf[14:16] = (1).to_bytes(2, "big")  # attribute count
     buf[16:18] = len(attributes).to_bytes(2, "big")
     buf[18:] = attributes
     buf[2:4] = (len(buf) - 4).to_bytes(2, "big")  # LL
@@ -131,10 +131,10 @@ def make_action_response(invoke_id: int = 3) -> bytes:
 def make_trig_xfer_header(
     invoke_id: int = 4, data_response: int = 0
 ) -> bytes:
-    """Monta o cabeçalho de 22 bytes que responde ao TRIG_XFER.
+    """Build the 22-byte TRIG_XFER response header.
 
-    Layout (medido no ``emogenet/accuchek``): action-type no offset 14 e
-    data-response no offset 20. Data-response 3 significa "segmento vazio".
+    Layout (measured in ``emogenet/accuchek``): action-type at offset 14 and
+    data-response at offset 20. Data-response 3 means "segment is empty".
     """
     buf = bytearray(22)
     buf[0:2] = (0xE700).to_bytes(2, "big")
@@ -145,7 +145,7 @@ def make_trig_xfer_header(
 
 
 def make_segment(invoke_id: int = 4, last: bool = True) -> bytes:
-    """Monta um APDU de segmento com um registro: 2026-10-21 08:30 = 123 mg/dL."""
+    """Build a segment APDU with one record: 2026-10-21 08:30 = 123 mg/dL."""
     from datetime import datetime
 
     from src import parser
@@ -172,17 +172,17 @@ def make_segment(invoke_id: int = 4, last: bool = True) -> bytes:
 
 
 def make_association_request() -> bytes:
-    """O E2 00 que o aparelho envia."""
+    """The E2 00 sent by the meter."""
     return (0xE200).to_bytes(2, "big") + (2).to_bytes(2, "big") + b"\x00\x00"
 
 
 def make_release_response() -> bytes:
-    """O E5 00 que o aparelho devolve."""
+    """The E5 00 sent back by the meter."""
     return (0xE500).to_bytes(2, "big") + (2).to_bytes(2, "big") + b"\x00\x00"
 
 
 class TestAssociation:
-    """Handshake de associação."""
+    """Association handshake."""
 
     def test_full_flow_sends_the_expected_apdus(self) -> None:
         dev = FakeDevice(
@@ -213,7 +213,7 @@ class TestAssociation:
         ).hex()
 
     def test_invoke_id_increments(self) -> None:
-        """A pergunta seguinte usa invoke_id + 1 (senão o aparelho abandona)."""
+        """The next request increments invoke_id or the meter silently drops it."""
         dev = FakeDevice(
             [
                 make_association_request(),
@@ -223,18 +223,18 @@ class TestAssociation:
             ]
         )
         associate(dev)  # type: ignore[arg-type]
-        # config info tem invoke 1 -> config de confirmação usa 1
-        # resposta do MDS tem invoke 2 -> o GET seguinte usaria 3
+        # config info has invoke 1 -> config confirmation uses 1
+        # MDS response has invoke 2 -> next GET would use 3
         assert dev.calls[2][6:8] == (2).to_bytes(2, "big")
 
     def test_association_request_expected(self) -> None:
-        """Se o aparelho não mandar E2 00, é erro de estado do aparelho."""
+        """If the meter does not send E2 00, it is a meter state error."""
         dev = FakeDevice([b"\xe7\x00" + b"\x00" * 20])
         with pytest.raises(ProtocolError):
             associate(dev)  # type: ignore[arg-type]
 
     def test_tolerates_empty_reads_before_the_pairing_request(self) -> None:
-        """ZLP e timeouts antes do E2 00 não podem derrubar o handshake."""
+        """ZLPs and timeouts before E2 00 must not abort the handshake."""
         dev = FakeDevice(
             [
                 b"",  # ZLP
@@ -251,14 +251,14 @@ class TestAssociation:
         assert dev.calls[0].hex() == phdc.association_response().hex()
 
     def test_gives_up_when_the_pairing_request_never_arrives(self) -> None:
-        """Sem o E2 00, a mensagem precisa explicar o que fazer."""
+        """Without E2 00 the error message must explain what to do."""
         dev = FakeDevice([b"", b"", b""])
-        with pytest.raises(ProtocolError, match="transferência de dados"):
+        with pytest.raises(ProtocolError, match="data.transfer|transfer"):
             associate(dev, deadline=time.monotonic() - 1)  # type: ignore[arg-type]
 
 
 class TestTransfer:
-    """Leitura dos segmentos."""
+    """Segment reading."""
 
     def test_reads_records_and_acks(self) -> None:
         dev = FakeDevice(
@@ -267,7 +267,7 @@ class TestTransfer:
                 make_segment(invoke_id=5, last=True),
             ]
         )
-        # o primeiro GET_INFO já foi feito na associação; aqui recomeçamos
+        # the first GET_INFO was done during association; here we restart
         session = _make_session(dev, invoke_id=3)
 
         records = read_records(session)
@@ -296,7 +296,7 @@ class TestTransfer:
         assert len(records) == 2
 
     def test_empty_segment_yields_no_records(self) -> None:
-        """Data-response 3 = "segment is empty": não há o que ler."""
+        """Data-response 3 = "segment is empty": nothing to read."""
         dev = FakeDevice([make_trig_xfer_header(invoke_id=4, data_response=3)])
         session = _make_session(dev, invoke_id=3)
         assert read_records(session) == []
@@ -318,7 +318,7 @@ class TestTransfer:
 
 
 def _make_session(dev: FakeDevice, invoke_id: int):
-    """Monta uma sessão sem passar pelo handshake (para isolar o transfer)."""
+    """Build a session without a handshake to isolate transfer tests."""
     from src.association import Session
 
     session = Session(device=dev)  # type: ignore[arg-type]

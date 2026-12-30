@@ -30,6 +30,8 @@ desktop.ini
 data/*.json
 !data/sample_data.json
 data/last_sync.json
+data/*.sqlite3
+data/*.db
 
 # Temporary logs and scratch
 *.log

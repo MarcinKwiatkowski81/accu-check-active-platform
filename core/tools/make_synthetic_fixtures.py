@@ -1,34 +1,34 @@
-"""Gera fixtures e um dataset **sintético** com o mesmo layout dos dados reais.
+"""Generate synthetic fixtures and a dataset with the same layout as real data.
 
-Por que este script existe
----------------------------
-O layout de 10 bytes por registro, o cabeçalho de 36 bytes do segmento e a
-estrutura da resposta do MDS só são críveis se vierem de bytes de verdade.
-Mas os bytes de verdade **são leituras de glicemia de uma pessoa** — dado de
-saúde, com data e hora, que identifica a rotina (quando acorda, quando
-come, hipoglicemias) e o aparelho físico (série ``XXXXXXXXX``).
+Why this script exists
+-----------------------
+The 10-byte-per-record layout, the 36-byte segment header and the MDS response
+structure are only credible if they come from real bytes. But the real bytes
+**are a person's glucose readings** — health data with date and time that
+identifies the routine (wake-up, meals, hypoglycaemia) and the physical device
+(serial ``XXXXXXXXX``).
 
-Este script gera um conjunto sintético **byte a byte estruturalmente
-idêntico** ao real:
+This script generates a synthetic dataset **structurally identical byte-for-byte**
+to the real one:
 
-* mesmo APDU (``e7 00 ...``), mesmo comprimento, mesmos campos;
-* mesmo cabeçalho de segmento (36 bytes), com o contador, o bit de "último
-  segmento" e o ``u1`` calculados igual;
-* mesmos 10 bytes por registro: ano BCD (século, ano), mês, dia, hora,
-  minuto, segundo BCD, reservado, valor uint16 BE em mg/dL;
-* mesma resposta do MDS com os 8 atributos, no mesmo offsets, com o mesmo
-  ``MODEL`` (``Roche`` / ``2102``) e o mesmo ``fw-revision`` — só a série e a
-  hora do aparelho são trocadas.
+* same APDU (``e7 00 ...``), same length, same fields;
+* same 36-byte segment header with the counter, the "last segment" bit and
+  ``u1`` calculated the same way;
+* same 10-byte record layout: BCD year (century, year), month, day, hour,
+  minute, BCD second, reserved, uint16 BE value in mg/dL;
+* same MDS response with the 8 attributes, at the same offsets, with the same
+  ``MODEL`` (``Roche`` / ``2102``) and ``fw-revision`` — only the serial and
+  device clock are replaced.
 
-Os fixtures e o ``examples/data_sintetico.json`` que ele produz são o que o
-repositório versiona. Para um fork que queira os dados de verdade: apague os
-fixtures, apague o script e use o aparelho.
+The fixtures and ``examples/data_sintetico.json`` produced here are what the
+repository tracks. For a fork that wants real data: delete the fixtures, delete
+this script and use the actual meter.
 
-Uso::
+Usage::
 
     python tools/make_synthetic_fixtures.py
 
-Determinístico: a mesma semente sempre gera os mesmos bytes.
+Deterministic: the same seed always produces the same bytes.
 """
 
 from __future__ import annotations
@@ -38,21 +38,21 @@ import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
-#: Semente do gerador — mudar aqui muda todos os bytes.
+#: Generator seed — changing this changes all bytes.
 SEED = 20261021
 
-#: Início e fim do período coberto pelo dataset sintético.
+#: Start and end of the period covered by the synthetic dataset.
 PERIOD_START = datetime(2024, 1, 1, 0, 0, 0)
 PERIOD_END = datetime(2024, 11, 30, 23, 59, 59)
 
-#: Número de registros e de dias com medição.
+#: Number of records and days with readings.
 N_RECORDS = 121
 N_MEASURED_DAYS = 60
 
-#: Máximo de registros por segmento (o aparelho segmenta em 80 + resto).
+#: Maximum records per segment (the meter splits into 80 + remainder).
 MAX_RECORDS_PER_SEGMENT = 80
 
-#: Série e hora do aparelho usadas no MDS sintético.
+#: Serial and device clock used in the synthetic MDS response.
 SYNTHETIC_SERIAL = "XXXXXXXXX"
 SYNTHETIC_DEVICE_TIME = datetime(2024, 12, 1, 9, 15, 0)
 
@@ -62,22 +62,22 @@ EXAMPLES = ROOT / "examples"
 
 
 # ---------------------------------------------------------------------------
-# Codificação
+# Encoding
 # ---------------------------------------------------------------------------
 
 
 def bcd(value: int) -> int:
-    """Codifica um número decimal de 0 a 99 em BCD (2 nibbles)."""
+    """Encode an integer 0-99 as BCD (2 nibbles)."""
     if not 0 <= value <= 99:
-        raise ValueError(f"fora do intervalo BCD: {value}")
+        raise ValueError(f"out of BCD range: {value}")
     return ((value // 10) << 4) | (value % 10)
 
 
 def encode_record(when: datetime, value_mgdl: int) -> bytes:
     """Codifica um registro no layout de 10 bytes do Accu-Chek Active.
 
-    ``+0..+1`` ano BCD (século, ano) · ``+2`` mês · ``+3`` dia · ``+4`` hora ·
-    ``+5`` minuto · ``+6`` segundo · ``+7`` reservado · ``+8..+9`` valor.
+    ``+0..+1`` BCD year (century, year) · ``+2`` month · ``+3`` day · ``+4`` hour ·
+    ``+5`` minute · ``+6`` BCD second · ``+7`` reserved · ``+8..+9`` value.
     """
     return bytes(
         [
@@ -96,13 +96,13 @@ def encode_record(when: datetime, value_mgdl: int) -> bytes:
 
 
 # ---------------------------------------------------------------------------
-# Geração dos dados
+# Data generation
 # ---------------------------------------------------------------------------
 
 
-#: (faixa de hora, média, desvio) do valor de glicemia, em mg/dL.
-#: Reproduz o comportamento fisiológico: queda de madrugada, pico
-#: pós-prandial à hora do almoço e nova elevação à noite.
+#: (hour range, mean, SD) of glucose value in mg/dL.
+#: Reproduces physiological behaviour: drop in early morning, postprandial
+#: peak at lunch, and another rise in the evening.
 VALUE_PROFILE = (
     ((0, 5), 96, 17),
     ((5, 9), 118, 21),
@@ -113,10 +113,10 @@ VALUE_PROFILE = (
 
 
 def _value_for_hour(rng: random.Random, hour: int) -> int:
-    """Sorteia um valor de glicemia plausível para a hora do dia.
+    """Draw a plausible glucose value for the given hour of the day.
 
-    O piso é 60 mg/dL: hipoglicemia é injetada de propósito adiante, e
-    assim o conjunto final tem um número controlado de eventos.
+    The floor is 60 mg/dL: hypoglycaemia events are injected deliberately
+    later, so the final dataset has a controlled number of events.
     """
     for (start, end), mean, sd in VALUE_PROFILE:
         if start <= hour < end:
@@ -129,12 +129,12 @@ def synthetic_readings(
     days: int = N_MEASURED_DAYS,
     seed: int = SEED,
 ) -> list[tuple[datetime, int]]:
-    """Gera leituras plausíveis: horários de rotina e valores realistas.
+    """Generate plausible readings: routine times and realistic values.
 
-    A rotina é irregular de propósito: a maioria dos dias tem duas
-    medições (jejum ao acordar e à noite), alguns dias têm três (com
-    almoço), alguns têm uma só — e de vez em quando há uma medição de
-    madrugada, que é o que faz o "efeito dawn" aparecer.
+    The routine is intentionally irregular: most days have two readings
+    (fasting on waking and at night), some have three (with lunch),
+    some have only one — and occasionally there is an early-morning reading
+    that makes the dawn effect visible.
     """
     rng = random.Random(seed)
     span_days = (PERIOD_END.date() - PERIOD_START.date()).days
@@ -144,16 +144,16 @@ def synthetic_readings(
     for day_offset in measured:
         day = PERIOD_START + timedelta(days=day_offset)
         profile = rng.random()
-        if profile < 0.66:  # jejum + noite
+        if profile < 0.66:  # fasting + night
             hours = [rng.randint(5, 9), rng.randint(18, 23)]
-        elif profile < 0.90:  # jejum + almoço + noite
+        elif profile < 0.90:  # fasting + lunch + night
             morning = rng.randint(5, 9)
-            # o almoço sai 2 a 3 h depois do jejum: é a leitura pós-prandial
+            # lunch is 2-3 h after fasting: this is the postprandial reading
             midday = min(15, morning + rng.randint(2, 3))
             hours = [morning, midday, rng.randint(18, 23)]
-        elif profile < 0.97:  # uma só, de manhã
+        elif profile < 0.97:  # single morning reading
             hours = [rng.randint(6, 11)]
-        else:  # madrugada — o usuário acordou com sintoma
+        else:  # early morning — user woke up with symptoms
             hours = [rng.randint(1, 5)]
 
         for hour in hours:
@@ -174,7 +174,7 @@ def synthetic_readings(
         extra = readings[len(readings) % max(1, len(readings))]
         readings.append(extra)
 
-    # Hipoglicemias: uma grave e três leves, para o relatório ter o que mostrar.
+    # Hypoglycaemia events: one severe and three mild, so the report has content.
     for position, value in ((17, 47), (64, 58), (92, 61), (110, 65)):
         readings[position] = (readings[position][0], value)
 
@@ -184,7 +184,7 @@ def synthetic_readings(
 
 
 # ---------------------------------------------------------------------------
-# Montagem dos APDUs
+# APDU assembly
 # ---------------------------------------------------------------------------
 
 
@@ -194,16 +194,15 @@ def build_segment(
     already_sent: int,
     is_last: bool,
 ) -> bytes:
-    """Monta o APDU de um segmento de dados (``0D 21``).
+    """Build the APDU for a data segment (``0D 21``).
 
-    O cabeçalho tem 36 bytes e os registros começam no offset 36. Os campos
-    que interessam:
+    The header is 36 bytes and records start at offset 36. Relevant fields:
 
-    * offset 20-21: comprimento da área de dados (registros + 14);
-    * offset 26-29: ``u1`` — quantos registros já foram enviados antes;
-    * offset 30-31: número de registros neste segmento;
-    * offset 32-33: status — o bit ``0x40`` marca o último segmento;
-    * offset 34-35: comprimento da área de registros.
+    * offset 20-21: length of the data area (records + 14);
+    * offset 26-29: ``u1`` — how many records were already sent;
+    * offset 30-31: number of records in this segment;
+    * offset 32-33: status — bit ``0x40`` marks the last segment;
+    * offset 34-35: length of the record area.
     """
     payload = b"".join(encode_record(when, value) for when, value in records)
     count = len(records)
@@ -214,7 +213,7 @@ def build_segment(
     header[0:4] = b"\xe7\x00\x00\x00"  # APDU + comprimento (preenchido depois)
     header[6:8] = (already_sent + 1).to_bytes(2, "big")  # invoke-id
     header[8:12] = b"\x01\x01\x01\x03"  # data-choice
-    header[12:14] = b"\x00\x05"  #Handles
+    header[12:14] = b"\x00\x05"  # handle
     header[14:18] = b"\xff\xff\xff\xff"  # handle de contexto
     header[18:20] = b"\x0d\x21"  # EVENT_REPORT: segment data
     header[20:22] = (len(payload) + 14).to_bytes(2, "big")
@@ -234,11 +233,10 @@ def build_mds_response(
     serial: str = SYNTHETIC_SERIAL,
     device_time: datetime = SYNTHETIC_DEVICE_TIME,
 ) -> bytes:
-    """Monta a resposta do MDS (data-choice ``02 03``) com 8 atributos.
+    """Build the MDS response (data-choice ``02 03``) with 8 attributes.
 
-    A lista de atributos começa no **offset 18**: ``[nº de atributos(2)]``
-    ``[comprimento da lista(2)]`` e, para cada atributo,
-    ``[classe(2)][tamanho(2)][valor]``.
+    The attribute list starts at **offset 18**: ``[attr-count(2)]``
+    ``[list-length(2)]`` and, for each attribute, ``[class(2)][size(2)][value]``.
     """
     model = b"\x00\x06Roche\x00\x00\x042102"
     sys_id = bytes([0x00, 0x08, 0x00, 0x60, 0x19, 0x08, 0x37, 0x03, 0x92, 0x6E])
@@ -307,18 +305,18 @@ def build_mds_response(
 
 
 # ---------------------------------------------------------------------------
-# Escrita
+# Output
 # ---------------------------------------------------------------------------
 
 
 def write_hex(path: Path, data: bytes) -> None:
-    """Grava um APDU em hexadecimal, uma linha, sem espaços."""
+    """Write an APDU as a hex string, one line, no spaces."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(data.hex() + "\n", encoding="utf-8")
 
 
 def write_example_json(readings: list[tuple[datetime, int]]) -> Path:
-    """Grava o dataset sintético no mesmo formato do ``src.cli dump``."""
+    """Write the synthetic dataset in the same format as ``src.cli dump``."""
     EXAMPLES.mkdir(parents=True, exist_ok=True)
     target = EXAMPLES / "data_sintetico.json"
     payload = {
@@ -350,7 +348,7 @@ def write_example_json(readings: list[tuple[datetime, int]]) -> Path:
 
 
 def main() -> None:
-    """Gera os três fixtures e o dataset de exemplo."""
+    """Generate the three fixtures and the example dataset."""
     readings = synthetic_readings()
 
     first = readings[:MAX_RECORDS_PER_SEGMENT]
@@ -368,10 +366,10 @@ def main() -> None:
 
     example = write_example_json(readings)
 
-    print(f"segment_80.hex   {len(first)} registros")
-    print(f"segment_41.hex   {len(second)} registros")
-    print("mds_response.hex 8 atributos")
-    print(f"{example.relative_to(ROOT)}  {len(readings)} leituras")
+    print(f"segment_80.hex   {len(first)} records")
+    print(f"segment_41.hex   {len(second)} records")
+    print("mds_response.hex 8 attributes")
+    print(f"{example.relative_to(ROOT)}  {len(readings)} readings")
 
 
 if __name__ == "__main__":

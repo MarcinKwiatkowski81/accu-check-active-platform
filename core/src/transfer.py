@@ -1,16 +1,16 @@
-"""Leitura dos segmentos de dados do PM-Store.
+"""PM-Store data-segment transfer.
 
-Fluxo (fases 10 a 14 do ``emogenet/accuchek``)::
+Flow (phases 10–14 of ``emogenet/accuchek``)::
 
     10. OUT — action request TRIG_XFER      (E7 00 … 01 07 … 0C 1C)
-    11. IN  — segment stream                  (E7 00 … 02 01 … 0D 21)
-    12. OUT — segment ACK                    (E7 00 … 02 01 … 0D 21 … 00 80)
-    13. OUT — release request                (E4 00 + 00 00)
-    14. IN  — release response               (E5 00)
+    11. IN  — segment stream                (E7 00 … 02 01 … 0D 21)
+    12. OUT — segment ACK                   (E7 00 … 02 01 … 0D 21 … 00 80)
+    13. OUT — release request               (E4 00 + 00 00)
+    14. IN  — release response              (E5 00)
 
-O stream de segmentos é um laço: o aparelho manda um segmento, a gente
-confirma com um ACK, e ele manda o próximo até o segmento final (bit ``0x40``
-no byte de status do segmento).
+The segment stream is a loop: the meter sends one segment, the host
+confirms with an ACK, and the meter sends the next until the final segment
+(bit ``0x40`` set in the segment status byte).
 """
 
 from __future__ import annotations
@@ -25,21 +25,21 @@ from .parser import GlucoseRecord, parse_segment
 
 logger = logging.getLogger(__name__)
 
-#: Teto de segurança para o laço de segmentos (evita laço infinito).
+#: Safety cap for the segment loop (prevents an infinite loop).
 MAX_SEGMENTS = 64
 
 
 def read_records(session: Session) -> list[GlucoseRecord]:
-    """Dispara a transferência e devolve todas as leituras.
+    """Trigger the transfer and return all glucose records.
 
-    Levanta :class:`ProtocolError` em caso de resposta inesperada.
+    Raises :class:`ProtocolError` on any unexpected response.
     """
     dev = session.device
     if session.pm_store_handle is None:
-        raise ProtocolError("sessão sem PM-Store: associe antes de ler")
+        raise ProtocolError("session has no PM-Store: call associate() first")
 
-    # --- passo 10: TRIG_XFER ------------------------------------------------
-    logger.info("passo 10: action request TRIG_XFER")
+    # --- step 10: TRIG_XFER ------------------------------------------------
+    logger.info("step 10: action request TRIG_XFER")
     dev.bulk_out(
         phdc.action_request(
             handle=session.pm_store_handle,
@@ -49,11 +49,11 @@ def read_records(session: Session) -> list[GlucoseRecord]:
         )
     )
 
-    # --- passo 10b: cabeçalho da resposta ao TRIG_XFER ----------------------
-    # Antes dos segmentos, o aparelho responde ao TRIG_XFER com um APDU de
-    # 22 bytes (action-type = TRIG_XFER no offset 14, data-response no 20).
-    # Se o data-response for 3 ("segment is empty"), não há o que ler.
-    logger.info("passo 10b: lendo o cabeçalho da resposta ao TRIG_XFER")
+    # --- step 10b: TRIG_XFER response header --------------------------------
+    # Before segments arrive, the meter responds to TRIG_XFER with a 22-byte
+    # APDU (action-type = TRIG_XFER at offset 14, data-response at offset 20).
+    # If data-response is 3 ("segment is empty") there is nothing to read.
+    logger.info("step 10b: reading TRIG_XFER response header")
     header = dev.read_apdu()
     session.sync_invoke_id(header)
 
@@ -61,34 +61,32 @@ def read_records(session: Session) -> list[GlucoseRecord]:
         data_response = phdc.be16(header, 20)
         if data_response != phdc.DATA_RESPONSE_TRANSFER_SUCCESSFUL:
             if data_response == phdc.DATA_RESPONSE_SEGMENT_EMPTY:
-                logger.info("o aparelho respondeu: segmento vazio")
+                logger.info("meter responded: segment is empty")
                 return []
             raise ProtocolError(
-                "falha ao recuperar o segmento: "
+                "Failed to retrieve segment: "
                 f"{phdc.data_response_name(data_response)}"
             )
         action = phdc.be16(header, 14)
         if action != phdc.ACTION_TYPE_MDC_ACT_SEG_TRIG_XFER:
             raise ProtocolError(
-                f"resposta inesperada ao TRIG_XFER: action-type 0x{action:04X} "
-                f"(esperado 0x{phdc.ACTION_TYPE_MDC_ACT_SEG_TRIG_XFER:04X})"
+                f"unexpected TRIG_XFER response: action-type 0x{action:04X} "
+                f"(expected 0x{phdc.ACTION_TYPE_MDC_ACT_SEG_TRIG_XFER:04X})"
             )
     else:
-        logger.warning(
-            "cabeçalho do TRIG_XFER curto: %d byte(s)", len(header)
-        )
+        logger.warning("TRIG_XFER response header too short: %d byte(s)", len(header))
 
-    # --- passos 11 e 12: laço de segmentos --------------------------------
+    # --- steps 11 and 12: segment loop -----------------------------------
     records: list[GlucoseRecord] = []
     for index in range(MAX_SEGMENTS):
-        logger.info("passo 11: lendo segmento %d", index)
+        logger.info("step 11: reading segment %d", index)
         raw = dev.read_apdu()
         session.sync_invoke_id(raw)
 
         segment = parse_segment(raw)
         records.extend(segment.records)
 
-        logger.info("passo 12: ACK do segmento %d", index)
+        logger.info("step 12: ACK for segment %d", index)
         dev.bulk_out(
             phdc.segment_ack(
                 invoke_id=session.invoke_id,
@@ -101,33 +99,33 @@ def read_records(session: Session) -> list[GlucoseRecord]:
 
         if segment.is_last:
             logger.info(
-                "segmento %d é o último (%d registro(s) no total)",
+                "segment %d is the last (%d record(s) total)",
                 index,
                 len(records),
             )
             break
     else:
-        logger.warning("limite de %d segmentos atingido", MAX_SEGMENTS)
+        logger.warning("segment limit of %d reached", MAX_SEGMENTS)
 
-    logger.info("total de %d registro(s) lido(s)", len(records))
+    logger.info("total of %d record(s) read", len(records))
     return records
 
 
 def release(session: Session) -> None:
-    """Encerra a associação de forma limpa (passos 13 e 14).
+    """Close the association cleanly (steps 13 and 14).
 
-    Falhas aqui não invalidam os dados já lidos — só são logadas.
+    Failures here do not invalidate already-read data — they are only logged.
     """
     dev = session.device
-    logger.info("passo 13: release request")
+    logger.info("step 13: release request")
     try:
         dev.bulk_out(phdc.release_request())
     except (OSError, usb.core.USBError, RuntimeError) as exc:  # pragma: no cover
-        logger.warning("falha ao enviar release request: %s", exc)
+        logger.warning("failed to send release request: %s", exc)
         return
 
-    logger.info("passo 14: release response")
+    logger.info("step 14: release response")
     try:
         dev.read_apdu()
     except (OSError, usb.core.USBError, RuntimeError) as exc:  # pragma: no cover
-        logger.warning("falha ao ler release response: %s", exc)
+        logger.warning("failed to read release response: %s", exc)

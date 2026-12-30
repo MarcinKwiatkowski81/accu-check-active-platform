@@ -89,7 +89,9 @@ Estrutura de objetos (medida no config info real do Active, 270 bytes):
 | `MDC_MOC_VMO_METRIC_ENUM` | 4 | marcador de estado |
 | `MDC_MOC_VMO_PMSTORE` | 5 | o PM-Store (4 segmentos: `PMSegGluc`, `PMSegCtrl`, `PMSegErr`, `PMSegMeal`) |
 
-### 3.1 Layout do registro — ✅ **10 bytes** na base **36** (Active)
+### 3.1 Layout do registro — ✅ confirmado em dois modelos
+
+#### Accu-Chek Active (`0x21cc`) — **10 bytes**, base **36**
 
 Medido nos bytes reais (`docs/captures/sessao-01/dump2.log`):
 
@@ -109,10 +111,34 @@ cada entrada (10 B):
   +8  2 B  valor da glicemia, uint16 BE, mg/dL
 ```
 
+#### Accu-Chek Instant (`0x21d7`) — **12 bytes**, base **36** ✅ confirmado 2026-12-29
+
+Confirmado cruzando os timestamps e valores de transferências USB reais com
+um export CSV do mySugr do mesmo aparelho (135 leituras de 2026-10-15 a
+2026-12-29). Todos os 135 timestamps (incluindo os segundos) e todos os
+135 valores coincidem perfeitamente:
+
+```
+cada entrada (12 B):
+  +0  2 B  ano em BCD (século, ano)
+  +2  1 B  mês    (BCD)
+  +3  1 B  dia    (BCD)
+  +4  1 B  hora   (BCD)
+  +5  1 B  minuto (BCD)
+  +6  1 B  segundo (BCD)      ← mesmo offset do Active
+  +7  1 B  reservado (0x00)
+  +8  2 B  valor da glicemia, uint16 BE, mg/dL  ← mesmo offset do Active
+  +10 2 B  flags extras (sempre 0x0000 nas 135 leituras observadas)
+```
+
+O Instant é **idêntico ao Active nos offsets +0 a +9**; a única diferença
+prática é o stride de 12 bytes (vs 10). O detector de layout seleciona
+automaticamente o tamanho correto por contagem de registros plausíveis.
+
 ⚠️ **O Accu-Chek Guide (`0x21d5`), usado pelo `emogenet`, tem layout
-DIFERENTE**: 12 bytes na base 34, **sem** o segundo, valor em `+14` e status
-em `+16`. Copiar os offsets do C++ para o Active produz leituras plausíveis
-mas **erradas** (datas deslocadas em 2 bytes).
+DIFERENTE**: 12 bytes na base 34, sem o segundo, valor em `+10`. Copiar os
+offsets do C++ para o Active ou Instant produz leituras plausíveis mas
+**erradas**.
 
 O `BCD` é **padrão** (`(b >> 4) * 10 + (b & 0x0F)`), não "nibbles trocados" —
 o `emogenet` faz `sprintf("%02X")` + `sscanf("%d")`, que é equivalente, mas

@@ -1,17 +1,16 @@
 """Constantes e codec APDU do PHDC (ISO/IEEE 11073-20601 / 11073-10417).
 
-Este módulo é **puro**: só constantes e funções de encode/decode, sem I/O e
-sem import de ``usb``. Tudo aqui é testável sem hardware.
+This module is **pure**: only constants and encode/decode functions, no I/O
+and no ``usb`` import. Everything here is testable without hardware.
 
 Fontes das constantes:
 
 * ``Tidepool``  — driver JS ``lib/drivers/roche/accuChekUSB.js`` do
-  repositório ``tidepool-org/uploader``. Foi de onde o protocolo foi
-  originalmente descrito.
-* ``emogenet``  — port C++17/libusb-1.0 do driver acima, repositório
-  ``https://github.com/emogenet/accuchek`` (arquivo ``main.cpp``). É a
-  referência mais completa: traz o fluxo APDU inteiro com hexdump de cada fase.
-* ``ISO 11073`` — nomenclatura padrão (MDC) para o que não está nos dois acima.
+  repository ``tidepool-org/uploader``. Where the protocol was originally descrito.
+* ``emogenet``  — port C++17/libusb-1.0 port of the driver above, repository
+  ``https://github.com/emogenet/accuchek`` (``main.cpp``). It is the
+  most complete reference: full APDU flow with hexdump of each phase.
+* ``ISO 11073`` — standard MDC nomenclature for what is not in the two above.
 """
 
 from __future__ import annotations
@@ -20,20 +19,20 @@ import struct
 from typing import Final
 
 # ---------------------------------------------------------------------------
-# Tipos de APDU (campo de 2 bytes, big-endian, no início de toda mensagem)
+# APDU types (2-byte big-endian field at the start of every message)
 # ---------------------------------------------------------------------------
 
 APDU_TYPE_ASSOCIATION_REQUEST: Final = 0xE200
-"""``E2 00`` — pedido de associação. **Enviado pelo aparelho**, não por nós."""
+"""``E2 00`` — association request. **Sent by the meter**, not by the host."""
 
 APDU_TYPE_ASSOCIATION_RESPONSE: Final = 0xE300
-"""``E3 00`` — resposta de associação (pairing confirmation). Enviado por nós."""
+"""``E3 00`` — association response (pairing confirmation). Sent by the host."""
 
 APDU_TYPE_ASSOCIATION_RELEASE_REQUEST: Final = 0xE400
-"""``E4 00`` — pedido de encerramento da associação. Enviado por nós."""
+"""``E4 00`` — association release request. Sent by the host."""
 
 APDU_TYPE_ASSOCIATION_RELEASE_RESPONSE: Final = 0xE500
-"""``E5 00`` — confirmação de encerramento. Enviado pelo aparelho."""
+"""``E5 00`` — association release response. Sent by the meter."""
 
 APDU_TYPE_ASSOCIATION_ABORT: Final = 0xE600
 """``E6 00`` — abort. **NUNCA enviar** neste projeto."""
@@ -46,16 +45,16 @@ APDU_TYPE_PRESENTATION_APDU: Final = 0xE700
 # ---------------------------------------------------------------------------
 
 DATA_ADPU_INVOKE_EVENT_NOTIFICATION: Final = 0x0101
-"""Notificação do aparelho, aguardando ACK."""
+"""Meter notification awaiting ACK."""
 
 DATA_ADPU_INVOKE_GET: Final = 0x0103
 """Leitura de atributos (GET)."""
 
 DATA_ADPU_INVOKE_CONFIRMED_ACTION: Final = 0x0107
-"""Ação confirmada (ACTION) — GET_INFO, TRIG_XFER, SET_TIME…"""
+"""Confirmed ACTION response — GET_INFO, TRIG_XFER, SET_TIME…"""
 
 DATA_ADPU_RESPONSE_CONFIRMED_EVENT_REPORT: Final = 0x0201
-"""ACK de notificação — também usado para confirmar config e segmento."""
+"""Notification ACK — also used to confirm config info and segments."""
 
 DATA_ADPU_RESPONSE_GET: Final = 0x0203
 """Resposta a um GET."""
@@ -68,7 +67,7 @@ DATA_ADPU_RESPONSE_CONFIRMED_ACTION: Final = 0x0207
 # ---------------------------------------------------------------------------
 
 EVENT_TYPE_MDC_NOTI_CONFIG: Final = 0x0D1C
-"""``MDC_NOTI_CONFIG`` — o aparelho anuncia sua configuração estendida."""
+"""``MDC_NOTI_CONFIG`` — the meter announces its extended configuration."""
 
 EVENT_TYPE_MDC_NOTI_SEGMENT_DATA: Final = 0x0D21
 """``MDC_NOTI_SEGMENT_DATA`` — o aparelho anuncia os dados de um segmento."""
@@ -78,43 +77,43 @@ EVENT_TYPE_MDC_NOTI_SEGMENT_DATA: Final = 0x0D21
 # ---------------------------------------------------------------------------
 
 ACTION_TYPE_MDC_ACT_SEG_GET_INFO: Final = 0x0C0D
-"""``MDC_ACT_SEG_GET_INFO`` — pede informações de um segmento."""
+"""``MDC_ACT_SEG_GET_INFO`` — request segment info."""
 
 ACTION_TYPE_MDC_ACT_SEG_TRIG_XFER: Final = 0x0C1C
-"""``MDC_ACT_SEG_TRIG_XFER`` — dispara a transferência de um segmento."""
+"""``MDC_ACT_SEG_TRIG_XFER`` — trigger segment transfer."""
 
 ACTION_TYPE_MDC_ACT_SEG_GET_ID_LIST: Final = 0x0C1E
 """``MDC_ACT_SEG_GET_ID_LIST`` — pede a lista de segmentos."""
 
 ACTION_TYPE_MDC_ACT_SEG_SET_TIME: Final = 0x0C17
-"""``MDC_ACT_SEG_SET_TIME`` — **PROIBIDO**: define o relógio do aparelho.
+"""``MDC_ACT_SEG_SET_TIME`` — **FORBIDDEN**: sets the meter clock.
 
-O driver do Tidepool usa isto para sincronizar a hora. Este projeto é
-somente leitura e não deve alterar o relógio interno do dispositivo.
+The Tidepool driver uses this to sync the time. This project is read-only
+and must never alter the meter's internal clock.
 """
 
 # ---------------------------------------------------------------------------
-# Códigos de resposta (data-response, offset 20 do APDU de resposta)
+# Response codes (data-response field at offset 20 of the response APDU)
 # ---------------------------------------------------------------------------
 
 DATA_RESPONSE_TRANSFER_SUCCESSFUL: Final = 0
-"""Transferência concluída com sucesso."""
+"""Transfer completed successfully."""
 
 DATA_RESPONSE_NO_SUCH_SEGMENT: Final = 1
-"""Não existe o segmento pedido."""
+"""Requested segment does not exist."""
 
 DATA_RESPONSE_TRY_AGAIN_LATER: Final = 2
 """O aparelho pede para tentar de novo mais tarde."""
 
 DATA_RESPONSE_SEGMENT_EMPTY: Final = 3
-"""O segmento pedido existe, mas está vazio (sem leituras)."""
+"""Requested segment exists but is empty (no readings)."""
 
 DATA_RESPONSE_FAILED_TO_RETRIEVE: Final = 512
 """Falha ao recuperar o segmento."""
 
 
 def data_response_name(code: int) -> str:
-    """Devolve um nome legível para um código de data-response.
+    """Return a human-readable name for a data-response code.
 
     >>> data_response_name(3)
     'Segment is empty'
@@ -127,7 +126,7 @@ def data_response_name(code: int) -> str:
         DATA_RESPONSE_FAILED_TO_RETRIEVE: "Failed to retrieve segment",
     }.get(code, f"Unknown ({code})")
 
-#: Ações que este cliente jamais pode enviar.
+#: Actions this client must never send.
 FORBIDDEN_ACTIONS: Final = frozenset({ACTION_TYPE_MDC_ACT_SEG_SET_TIME})
 
 # ---------------------------------------------------------------------------
@@ -231,21 +230,21 @@ MDC_LIST: Final[tuple[tuple[str, int], ...]] = (
     ("MDC_ATTR_INPUT_DEVTYPE_LIST", 2674),
     ("MDC_ATTR_UNIT_SPECN", 2422),
 )
-"""Constantes MDC extraídas do ``MDC_LIST`` do ``emogenet/accuchek``.
+"""MDC constants extracted from the ``MDC_LIST`` of ``emogenet/accuchek``.
 
-O C++ usa a técnica das X-macros para gerar a enumeração e uma função de
-busca reversa; aqui a mesma lista vira uma tupla de pares.
+The C++ uses X-macros to generate the enum and reverse-lookup; here the same
+list becomes a tuple of pairs.
 """
 
-#: Índice reverso valor -> nome, para log legível.
+#: Reverse index value -> name, for readable log output.
 MDC_BY_VALUE: Final[dict[int, str]] = {value: name for name, value in MDC_LIST}
 
 #: Objetos/atributos usados no fluxo deste cliente.
 MDC_MOC_VMS_MDS_SIMP: Final = 37
-"""Medical Device System simplificado — o próprio aparelho (handle 0)."""
+"""Simplified Medical Device System — the meter itself (handle 0)."""
 
 MDC_MOC_VMO_PMSTORE: Final = 61
-"""Persistent Metric Store — a memória onde ficam as leituras."""
+"""Persistent Metric Store — where the glucose readings are stored."""
 
 MDC_ATTR_NUM_SEG: Final = 2385
 """Quantidade de segmentos no PM-Store."""
@@ -254,7 +253,7 @@ MDC_ATTR_SEG_USAGE_CNT: Final = 2427
 """Quantidade de entradas em um segmento."""
 
 MDC_ATTR_TIME_ABS: Final = 2439
-"""Relógio do aparelho (data/hora absolutas)."""
+"""Meter clock (absolute date/time)."""
 
 MDC_ATTR_ID_MODEL: Final = 2344
 """Modelo do aparelho."""
@@ -263,27 +262,27 @@ MDC_ATTR_ID_PROD_SPECN: Final = 2349
 """Production specification — lista com serial number, fw-revision etc."""
 
 MDC_ATTR_ID_LABEL_STRING: Final = 2343
-"""Rótulo (nome) do objeto."""
+"""Object label (name)."""
 
 MDC_CTXT_GLU_MEAL_FASTING: Final = 29268
 """Marcador de contexto "em jejum".
 
 Fonte: nomenclatura ISO 11073-20601, citada no artigo do ``emogenet``.
-Não foi observado nos bytes do Active — tratar como não verificado.
+Not observed in Active bytes — treat as unverified.
 """
 
 # ---------------------------------------------------------------------------
-# Códigos de resultado
+# Result codes
 # ---------------------------------------------------------------------------
 
 CONFIG_REPORT_ID_EXTENDED_CONFIG_START: Final = 0x4000
-"""``config-report-id`` que significa "início da configuração estendida"."""
+"""``config-report-id`` meaning "start of extended configuration"."""
 
 CONFIG_RESULT_ACCEPTED_CONFIG: Final = 0x0000
-"""``config-result``: configuração aceita."""
+"""``config-result``: configuration accepted."""
 
 ACCEPTED_UNKNOWN_CONFIG: Final = 0x0003
-"""Escolha de associação: aceitamos configuração desconhecida."""
+"""Association choice: we accept unknown configuration."""
 
 DATA_PROTO_ID_11073: Final = 20601
 """``data-proto-id``: ISO/IEEE 11073-20601."""
@@ -298,7 +297,7 @@ NOMENCLATURE_VERSION: Final = 0x80000000
 """``nomenclatureVersion``."""
 
 SYSTEM_TYPE_MANAGER: Final = 0x80000000
-"""``systemType``: o PC é o gerenciador da associação."""
+"""``systemType``: the PC is the association manager."""
 
 
 # ---------------------------------------------------------------------------
@@ -307,12 +306,12 @@ SYSTEM_TYPE_MANAGER: Final = 0x80000000
 
 
 def be16(data: bytes, offset: int = 0) -> int:
-    """Lê um ``uint16`` big-endian em ``data[offset:]``."""
+    """Read a ``uint16`` big-endian from ``data[offset:]``."""
     return struct.unpack_from(">H", data, offset)[0]
 
 
 def be32(data: bytes, offset: int = 0) -> int:
-    """Lê um ``uint32`` big-endian em ``data[offset:]``."""
+    """Read a ``uint32`` big-endian from ``data[offset:]``."""
     return struct.unpack_from(">I", data, offset)[0]
 
 
@@ -332,26 +331,26 @@ def mdc_name(value: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Construção de APDUs
+# APDU construction
 # ---------------------------------------------------------------------------
 
 
 def association_response() -> bytes:
     """Monta a "pairing confirmation" (``E3 00``) que o aparelho espera.
 
-    Payload de 44 bytes, idêntico ao que o ``emogenet/accuchek`` envia:
-    aceitamos configuração desconhecida, protocolo 11073-20601, codificação
-    MDER e o PC se declara como *manager* da associação.
+    44-byte payload, identical to what ``emogenet/accuchek`` sends:
+    we accept unknown configuration, protocol 11073-20601, MDER encoding,
+    and the PC declares itself as the association *manager*.
     """
     body = b"".join(
         (
             put16(ACCEPTED_UNKNOWN_CONFIG),
             put16(DATA_PROTO_ID_11073),
-            put16(38),  # comprimento do bloco de informação de protocolo
+            put16(38),  # length of the protocol-information block
             put32(PROTOCOL_VERSION_1),
             put16(ENCODING_RULES_MDER),
             put32(NOMENCLATURE_VERSION),
-            put32(0),  # functionalUnits: associação normal
+            put32(0),  # functionalUnits: normal association
             put32(SYSTEM_TYPE_MANAGER),
             put16(8),  # tamanho do system-id
             put32(0x12345678),  # system-id high
@@ -372,7 +371,7 @@ def presentation(
 ) -> bytes:
     """Monta um APDU de dados (``E7 00``).
 
-    Estrutura (ISO 11073-20601, codificação MDER)::
+    Structure (ISO 11073-20601, MDER encoding)::
 
         E7 00 | LL LL | OO OO | II II | DD DD | payload…
 
@@ -381,12 +380,12 @@ def presentation(
         II = invoke-id
         DD = data-choice
 
-    O campo ``LL`` é sempre ``OO + 2`` — confirmado nos quatro tipos de APDU
-    medidos no ``emogenet/accuchek`` (GET, ACTION, ACK de config, ACK de
-    segmento). Note que ``LL`` **não** inclui o próprio campo ``OO``, e sim
-    o campo ``OO`` mais a octet string.
+    The ``LL`` field is always ``OO + 2`` — confirmed across the four APDU
+    types measured in ``emogenet/accuchek`` (GET, ACTION, config ACK, segment
+    ACK). Note that ``LL`` **does not** include the ``OO`` field itself, only
+    the bytes after ``LL``.
 
-    ``payload`` é o conteúdo que vem **depois** do data-choice.
+    ``payload`` is the content that comes **after** the data-choice field.
     """
     inner = put16(invoke_id) + put16(data_choice) + payload
     return (
@@ -400,7 +399,7 @@ def presentation(
 def get_request(handle: int = 0, invoke_id: int = 0) -> bytes:
     """Monta um GET de atributos (data-choice ``01 03``) do objeto ``handle``.
 
-    O "data-append" de um GET é::
+    The "data-append" of a GET is::
 
         [length-of-attribute-list(2)][handle(2)][current-time(4)][atributos…]
 
@@ -419,7 +418,7 @@ def action_request(
 ) -> bytes:
     """Monta uma ACTION (data-choice ``01 07``).
 
-    O "data-append" de uma ACTION é::
+    The "data-append" of an ACTION is::
 
         [length-of-action-argument-list(2)][handle(2)][action-type(2)][args…]
 
@@ -430,20 +429,20 @@ def action_request(
     return presentation(DATA_ADPU_INVOKE_CONFIRMED_ACTION, payload, invoke_id)
 
 
-#: Argumentos da ação ``MDC_ACT_SEG_GET_INFO``: todos os segmentos.
+#: Arguments for ``MDC_ACT_SEG_GET_INFO``: all segments.
 #: Estrutura: [scope-length(2)][scope(2)][attr-length(2)][attr(2)]
 ACTION_ARGS_SEG_GET_INFO: Final = put16(6) + put16(1) + put16(2) + put16(0)
 
-#: Argumentos da ação ``MDC_ACT_SEG_TRIG_XFER``: transfer o segmento 0.
+#: Arguments for ``MDC_ACT_SEG_TRIG_XFER``: transfer segment 0.
 #: Estrutura: [segment-length(2)][segment(2)]
 ACTION_ARGS_SEG_TRIG_XFER: Final = put16(2) + put16(0)
 
 
 def config_confirmation(invoke_id: int = 0) -> bytes:
-    """Monta o ACK de configuração (``02 01`` + evento ``0D 1C``).
+    """Monta o ACK de configuraACK (``02 01`` + event ``0D 1C``).
 
-    Conteúdo: ``config-report-id = 0x4000`` (início da configuração estendida)
-    e ``config-result = 0`` (configuração aceita).
+    Content: ``config-report-id = 0x4000`` (start of extended configuration)
+    and ``config-result = 0`` (configuration accepted).
 
     O "event report" tem a forma::
 
@@ -475,15 +474,15 @@ def segment_ack(
 ) -> bytes:
     """Monta o ACK de um segmento de dados (``02 01`` + evento ``0D 21``).
 
-    ``u0``/``u1``/``u2`` são os valores lidos do próprio segmento e precisam
-    ser devolvidos ao aparelho.
+    ``u0``/``u1``/``u2`` are the values read from the segment itself and
+    must be echoed back to the meter.
 
     Estrutura (medida no ``emogenet/accuchek``)::
 
         [length-of-content(2)][handle(2)][time(4)][event-type(2)]
         [length-of-contents(2)][u0(4)][u1(4)][u2(2)][00 80(2)]
 
-    O flag final ``00 80`` ("data received") fica **dentro** do conteúdo
+    The final flag ``00 80`` ("data received") lives **inside** the content
     (``length-of-contents`` = 12), e ``length-of-content`` = 22.
     """
     contents = put32(u0) + put32(u1) + put16(u2) + put16(0x0080)
@@ -502,15 +501,15 @@ def segment_ack(
 
 
 def release_request() -> bytes:
-    """Monta o pedido de encerramento da associação (``E4 00`` + ``00 00``)."""
+    """Build the association release request (``E4 00`` + ``00 00``)."""
     return put16(APDU_TYPE_ASSOCIATION_RELEASE_REQUEST) + put16(2) + put16(0)
 
 
 def parse_apdu_header(data: bytes) -> tuple[int, int]:
-    """Lê ``(tipo_apdu, invoke_id)`` do início de um APDU.
+    """Read ``(apdu_type, invoke_id)`` from the start of an APDU.
 
-    Para APDUs de dados (``E7 00``) o invoke-id fica no offset 6. Para os
-    demais tipos não há invoke-id — ``0`` é devolvido.
+    For data APDUs (``E7 00``) the invoke-id fica no offset 6. Para os
+    demais tipos nno invoke-id — ``0`` is returned.
     """
     if len(data) < 2:
         raise ValueError(f"APDU curto demais: {len(data)} byte(s)")

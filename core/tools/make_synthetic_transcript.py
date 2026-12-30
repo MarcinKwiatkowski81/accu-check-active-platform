@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Gera um transcript de protocolo **sintético** da sessão com o aparelho.
+"""Generate a **synthetic** protocol transcript of the session with the meter.
 
-O transcript reproduz a troca completa de APDUs (associação, config info,
-atributos do MDS, GET_INFO, TRIG_XFER, segmentos, release) usando um
-**dispositivo falso** que faz replay dos bytes. O código do projeto
-(`src/association.py`, `src/transfer.py`, `src/device.py`) roda sem
-alteração — só o backend USB é trocado.
+The transcript reproduces the full APDU exchange (association, config info,
+MDS attributes, GET_INFO, TRIG_XFER, segments, release) using a **fake
+device** that replays the bytes. The project code
+(``src/association.py``, ``src/transfer.py``, ``src/device.py``) runs
+unchanged — only the USB backend is swapped out.
 
-Por que existe: as capturas reais contêm leituras de glicemia (dado de
-saúde) e a série do aparelho, e por isso **não** são publicadas. Este
-transcript mostra o mesmo formato de log, byte a byte comparável com o
-real, sem nenhum dado pessoal.
+Why it exists: real captures contain glucose readings (health data) and the
+meter serial number, so they are **not** published. This transcript shows the
+same log format, byte-for-byte comparable with the real one, without any
+personal data.
 
-Uso::
+Usage::
 
     python tools/make_synthetic_transcript.py
 """
@@ -34,12 +34,12 @@ from src.logging_utils import LOG_FORMAT, setup_logging  # noqa: E402
 from src.transfer import read_records, release  # noqa: E402
 
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
-OUTPUT_DIR = REPO_ROOT / "docs" / "captures" / "exemplo-sintetico"
-OUTPUT_LOG = OUTPUT_DIR / "dump-sintetico.log"
+OUTPUT_DIR = REPO_ROOT / "docs" / "captures" / "synthetic-example"
+OUTPUT_LOG = OUTPUT_DIR / "dump-synthetic.log"
 
-#: Config info (270 bytes) capturado no aparelho real. São **dados de
-#: protocolo** — a descrição do PM-Store e das métricas —, sem nada de
-#: Config info (270 bytes) capturado no aparelho real.
+#: Config info (270 bytes) captured from the real meter. These are **protocol
+#: data** — the PM-Store and metric descriptions — with no personal data.
+#: Config info (270 bytes) from the real meter.
 CONFIG_INFO_HEX = (
     "e700010a01080000010101020000ffffffff0d1c00f84040000500f20006000100"
     "040024092f0004000272700a460002f0400996000208520a55000c000200080990"
@@ -52,17 +52,17 @@ CONFIG_INFO_HEX = (
     "000400005dc0"
 )
 
-#: Pairing request (54 bytes) enviado pelo aparelho. Os 8 bytes do contexto
-#: Pairing request (54 bytes) enviado pelo aparelho.
+#: Pairing request (54 bytes) sent by the meter.
+#: Pairing request (54 bytes) sent by the meter.
 PAIRING_REQUEST_HEX = (
     "e2000032800000000001002a507900268000000080008000000000000000008000"
     "000008000000000000000000400001010000000000"
 )
 
-#: Resposta à ação GET_INFO (422 bytes), com os 4 segmentos do PM-Store
-#: (Gluc, Ctrl, Err, Meal). As 3 marcas de tempo que aparecem nele são
-#: substituídas pelas do dataset sintético — no aparelho real elas são a
-#: Resposta a GET_INFO (422 bytes) com os 4 segmentos.
+#: GET_INFO action response (422 bytes) with the 4 PM-Store segments
+#: (Gluc, Ctrl, Err, Meal). The 3 timestamps in it are replaced with those
+#: from the synthetic dataset — on the real meter they are real dates.
+#: GET_INFO response (422 bytes) with 4 segments.
 ACTION_RESPONSE_HEX = (
     "e70001a201a000020207019a00050c0d01940004019000000008005e0922000200"
     "000a4e00168000000100100006000272700001000100040a4c0002095300020000"
@@ -79,35 +79,35 @@ ACTION_RESPONSE_HEX = (
     "00000a640004000138800a58000c000a504d536567434d65616c"
 )
 
-#: Marcas de tempo reais que existem dentro do ACTION_RESPONSE_HEX e que
-#: são substituídas pelas do dataset sintético.
+#: Real timestamps embedded in ACTION_RESPONSE_HEX that are replaced
+#: with synthetic dataset timestamps.
 TIMESTAMP_PATCHES = (
-    ("20200103220712", "20240101074649"),  # primeira medição
-    ("20230828124226", "20241129055216"),  # última medição
-    ("20200623013145", "20240101074649"),  # segmento de erros
+    ("20200103220712", "20240101074649"),  # first reading
+    ("20230828124226", "20241129055216"),  # last reading
+    ("20200623013145", "20240101074649"),  # error segment
 )
 
 
 def _patch_timestamps(data: bytes) -> bytes:
-    """Troca as marcas de tempo do ACTION_RESPONSE pelas do dataset sintético."""
+    """Replace ACTION_RESPONSE timestamps with synthetic dataset timestamps."""
     for real, fake in TIMESTAMP_PATCHES:
         old = bytes.fromhex(real)
         new = bytes.fromhex(fake)
         if old not in data:
-            raise SystemExit(f"marcador {real} não encontrado na resposta")
+            raise SystemExit(f"marker {real} not found in response")
         data = data.replace(old, new)
     return data
 
 
 class FakeUsbDevice:
-    """Um ``usb.core.Device`` falso que faz replay de APDUs.
+    """Fake ``usb.core.Device`` that replays APDUs.
 
-    Implementa só o que :class:`src.device.Device` usa: ``read``,
-    ``write`` e ``ctrl_transfer``.
+    Implements only what :class:`src.device.Device` uses: ``read``,
+    ``write`` and ``ctrl_transfer``.
     """
 
     def __init__(self, script: list[bytes]) -> None:
-        #: Respostas que o aparelho "envia", na ordem em que são pedidas.
+        #: Responses the meter "sends", in the order they are requested.
         self._pending: list[bytes] = list(script)
         self._chunks: list[bytes] = []
         self.written: list[bytes] = []
@@ -115,21 +115,21 @@ class FakeUsbDevice:
     # -- helpers ------------------------------------------------------------
 
     def _queue(self, payload: bytes) -> None:
-        """Coloca uma resposta na fila, partida em pacotes de 64 bytes."""
+        """Queue a response, split into 64-byte packets."""
         for start in range(0, len(payload), 64):
             self._chunks.append(payload[start : start + 64])
 
     def feed(self, payload: bytes) -> None:
-        """Enfileira uma resposta para a próxima leitura."""
+        """Enqueue a response for the next read."""
         self._queue(payload)
 
     # -- interface do pyusb -------------------------------------------------
 
     def read(self, endpoint: int, size: int, timeout: int | None = None) -> bytes:
         if not self._chunks:
-            # Sem dados: o aparelho "não mandou nada". O Device real
-            # levantaria USBTimeoutError; aqui devolvemos um ZLP, que é
-            # o que o aparelho de verdade faz enquanto espera.
+            # No data: the meter "sent nothing". The real Device would raise
+            # USBTimeoutError; here we return a ZLP, which is what the real
+            # meter does while waiting.
             return b""
         return self._chunks.pop(0)
 
@@ -149,10 +149,10 @@ class FakeUsbDevice:
     ) -> bytes:
         return b"\x00\x00"
 
-    # -- máquina de estados do aparelho ------------------------------------
+    # -- meter state machine ------------------------------------------------
 
     def _dispatch(self, request: bytes) -> None:
-        """Enfileira a resposta que o aparelho dá a cada pedido do host."""
+        """Queue the response the meter gives to each host request."""
         apdu_type = int.from_bytes(request[:2], "big")
 
         if apdu_type == phdc.APDU_TYPE_ASSOCIATION_RESPONSE:
@@ -202,12 +202,12 @@ class FakeUsbDevice:
 
     @property
     def _trig_xfer_header(self) -> bytes:
-        """Cabeçalho de 22 bytes da resposta ao TRIG_XFER."""
+        """22-byte TRIG_XFER response header."""
         return bytes.fromhex("e7000012001000030207000a00050c1c000400000000")
 
 
 def build_device() -> Device:
-    """Monta o :class:`src.device.Device` por cima do backend falso."""
+    """Build a :class:`src.device.Device` on top of the fake backend."""
     fake = FakeUsbDevice([])
     dev = Device(fake, Endpoints(in_ep=0x82, out_ep=0x01), timeout_ms=5000)
     dev._fake = fake  # type: ignore[attr-defined]
@@ -228,8 +228,8 @@ def main() -> int:
     dev = build_device()
     fake: FakeUsbDevice = dev._fake  # type: ignore[attr-defined]
 
-    # O aparelho manda o pairing request logo de cara, precedido de ZLPs
-    # (é o que o Accu-Chek Active faz enquanto espera a confirmação).
+    # The meter sends the pairing request right away, preceded by ZLPs
+    # (what the Accu-Chek Active does while waiting for confirmation).
     fake.feed(b"")
     fake.feed(b"")
     fake.feed(b"")
@@ -245,10 +245,10 @@ def main() -> int:
     root.removeHandler(handler)
     handler.close()
 
-    print(f"{OUTPUT_LOG.relative_to(REPO_ROOT)}: {len(records)} registro(s)")
-    print(f"  modelo={session.info.model} série={session.info.serial}")
-    print(f"  relógio do aparelho={session.info.device_time}")
-    print(f"  início={started.isoformat(timespec='seconds')}")
+    print(f"{OUTPUT_LOG.relative_to(REPO_ROOT)}: {len(records)} record(s)")
+    print(f"  model={session.info.model} serial={session.info.serial}")
+    print(f"  device_time={session.info.device_time}")
+    print(f"  started={started.isoformat(timespec='seconds')}")
     return 0
 
 
