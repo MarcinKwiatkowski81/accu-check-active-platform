@@ -13,7 +13,6 @@
 
 The original platform source is
 [`serajbaltu/accu-check-active-platform`](https://github.com/serajbaltu/accu-check-active-platform).
-The upstream commit history identifies Seraj Baltu as its original author.
 
 ## Research and standards
 
